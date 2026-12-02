@@ -1,6 +1,7 @@
 # @dupin/framework
 
 A declarative, type-safe TypeScript framework for [Dupin](https://dupin.app) extensions.
+The syntax is inspired by gunshi.
 
 `@dupin/framework` builds on top of the Dupin extension SDK (apiVersion 5) and compiles to the standard named exports (`search`, `items`, `actions`, `views`, `events`, `filters`) that Dupin loads. Nothing in Dupin Core changes, and you can access the raw SDK at any time through `sdk` and `native`.
 
