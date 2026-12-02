@@ -231,7 +231,7 @@ function entrySource(extensionPath: string): Promise<string>
 
 - `BuildOptions`: `{ entry?, extension?, outfile, minify?, sourcemap? }`.
 - `BuildResult`: `{ ok, outfile, bytes, exports, diagnostics }`.
-- Bundles to a single ES module with only `'dupin'` external; any Node built-in import (including subpaths such as `fs/promises`) fails with `node-builtin`, and unresolved imports with `unresolved-import`. Pass `extension` (a module whose default export is a `defineExtension()` result) to have the entry generated. Requires Bun.
+- Bundles to a single ES module with only `'dupin'` external; any Node built-in import (including subpaths such as `fs/promises`) fails with `node-builtin`, and unresolved imports with `unresolved-import`. Pass `extension` (a module whose default export is a `defineExtension()` result) to have the entry generated. Requires Node 22.18 or newer (or Bun); the bundler is esbuild.
 
 See [Manifest and Build](manifest-and-build.md).
 

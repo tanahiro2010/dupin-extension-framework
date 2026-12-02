@@ -2,7 +2,7 @@
 
 You can test a `@dupin/framework` extension at three levels:
 
-1. **Unit tests with `createTestClient`:** Run `search`, actions, views, forms, and catalogs under `bun test` against an in-memory mock host. No Dupin installation or build step is required.
+1. **Unit tests with `createTestClient`:** Run `search`, actions, views, forms, and catalogs under `node --test` (or `bun test`) against an in-memory mock host. No Dupin installation or build step is required.
 2. **Type-level tests:** Use `// @ts-expect-error` with `tsc --noEmit` to verify that invalid payloads, missing required fields, and unknown keys fail at compile time.
 3. **Fixtures with `dupin ext test`:** Replay JSON fixtures against the built `dist/main.js` bundle inside Dupin's sandboxed QuickJS runtime, with real consent and size-limit enforcement. Host requests are answered from the fixture.
 
@@ -12,17 +12,20 @@ This page documents all three, the mock host in detail, and how to run them in C
 
 ```ts
 // tests/extension.test.ts
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
 import extension from '../src/extension.ts'
 
 test('greets the query', async () => {
   const client = createTestClient(extension)
-  expect((await client.search('Dupin'))[0]?.title).toBe('Hello, Dupin!')
+  assert.equal((await client.search('Dupin'))[0]?.title, 'Hello, Dupin!')
 })
 ```
 
-`createTestClient(extension, options?)` takes the default export of `src/extension.ts`, builds the same adapter as the bundle (`createAdapter`), and connects it to an in-memory mock host. `bun test` finds `*.test.ts` files; `dupin-fw test` is `bun test` run in the package folder.
+`createTestClient(extension, options?)` takes the default export of `src/extension.ts`, builds the same adapter as the bundle (`createAdapter`), and connects it to an in-memory mock host. The scaffolded tests use `node:test` and `node:assert/strict`, and the `test` script runs `node --test "tests/**/*.test.ts"`; `dupin-fw test` runs `<pm> run test` in the package folder (see [`test`](cli.md#test)). Tests written with `bun:test` keep working under `bun test`.
+
+The snippets on this page use `assert` for brevity. If you prefer `bun:test`'s `expect`, the equivalents are `expect(x).toBe(y)` -> `assert.equal(x, y)`, `toEqual` -> `assert.deepEqual`, `toMatchObject` -> `assert.partialDeepStrictEqual`, `toHaveLength(n)` -> `assert.equal(x.length, n)`, `toThrow()` -> `assert.throws`, and `.rejects.toThrow()` -> `assert.rejects`.
 
 ## `createTestClient`
 
@@ -77,8 +80,8 @@ interface TestClient {
 #### Behaviour worth knowing
 
 - **Missing handlers throw plain errors:** `extension exports no search` (also `actions`, `views`, `items`) when the definition lacks that part, `no action named "<name>"` for an unknown action name, and `no view named "<name>"` for an unknown view. They are ordinary `Error`s, not `FrameworkError`.
-- **`action()` validates twice and throws synchronously on bad payloads:** First `def.with(payload)` validates the payload and throws a `FrameworkError` (`INVALID_PAYLOAD`, `MISSING_ARGUMENT`); because `action` is not an `async` function, assert with `expect(() => client.action(save, bad)).toThrow()` rather than `.rejects`. Then the handler validates the data again as Dupin would deliver it.
-- **`run()` mirrors Dupin's error translation:** A `FrameworkError` from the handler (including a bad payload) resolves to the toast `{ type: 'toast', text }` that Dupin would display. Any other error is rethrown, which is how Dupin reports it as "*Name* failed". So `await expect(client.run('x', null)).rejects.toThrow('boom')` tests a thrown error, and `expect(await client.run(...)).toEqual({ type: 'toast', ... })` tests a framework error.
+- **`action()` validates twice and throws synchronously on bad payloads:** First `def.with(payload)` validates the payload and throws a `FrameworkError` (`INVALID_PAYLOAD`, `MISSING_ARGUMENT`); because `action` is not an `async` function, assert with `assert.throws(() => client.action(save, bad))` rather than `assert.rejects`. Then the handler validates the data again as Dupin would deliver it.
+- **`run()` mirrors Dupin's error translation:** A `FrameworkError` from the handler (including a bad payload) resolves to the toast `{ type: 'toast', text }` that Dupin would display. Any other error is rethrown, which is how Dupin reports it as "*Name* failed". So `await assert.rejects(client.run('x', null), /boom/)` tests a thrown error, and `assert.deepEqual(await client.run(...), { type: 'toast', ... })` tests a framework error.
 - **No-input actions:** `client.action(ping, {})` works: `with({})` omits `data`, the client sends `null`, and the handler sees an empty `input`. `client.run('ping', null)` is the same call by name. The row action that `with()` builds carries no `data` either, so what you test is what Dupin sends.
 - **Scalar actions:** For `defineAction({ scalar: ... })` pass the bare value: `client.action(arrange, 'left-half')`. `run('arrange', 'left-half')` is equivalent.
 - **Views report framework errors as rows:** A `FrameworkError` while rendering (for example a missing required state field) comes back as an array with one error row, as it would in Dupin.
@@ -96,9 +99,9 @@ const arrange = defineAction({
 })
 
 const client = createTestClient(defineExtension({ name: 't', actions: [ping, arrange] }))
-expect(await client.action(ping, {})).toEqual({ type: 'toast', text: 'pong' })
-expect(await client.action(arrange, 'left-half')).toEqual({ type: 'toast', text: 'left-half' })
-expect(await client.run('arrange', 5)).toEqual({
+assert.deepEqual(await client.action(ping, {}), { type: 'toast', text: 'pong' })
+assert.deepEqual(await client.action(arrange, 'left-half'), { type: 'toast', text: 'left-half' })
+assert.deepEqual(await client.run('arrange', 5), {
   type: 'toast',
   text: '"value" of "arrange" must be string',
 })
@@ -168,7 +171,7 @@ const client = createTestClient(extension, {
   },
 })
 await client.search('hi')
-expect(client.host.requests).toEqual([{ url: 'https://api.example.com/x?q=hi', method: 'GET' }])
+assert.deepEqual(client.host.requests, [{ url: 'https://api.example.com/x?q=hi', method: 'GET' }])
 ```
 
 Use the *encoded* URL your code builds (`encodeURIComponent`), as in the translator example, whose replies are keyed by `...?q=Hello%20World&langpair=en|ja`.
@@ -212,7 +215,7 @@ The mock does not enforce `quotaBytes` (no `quota-exceeded`) and does not check 
 ```ts
 const client = createTestClient(extension, { storage: [{ title: 'Seed' }] })
 await client.run('new_memo_submit', { title: 'Tea', body: '' })
-expect(client.host.stored().map((r) => (r.data as { title: string }).title)).toEqual(['Seed', 'Tea'])
+assert.deepEqual(client.host.stored().map((r) => (r.data as { title: string }).title), ['Seed', 'Tea'])
 ```
 
 ### The invalidation counter
@@ -220,11 +223,11 @@ expect(client.host.stored().map((r) => (r.data as { title: string }).title)).toE
 `sdk.items.invalidate()` is how an action or event tells Dupin to reload the `items` catalog. The mock counts calls; assert with `host.invalidations()` after an action:
 
 ```ts
-expect(await client.run('terminate', { pid: 42, name: 'Foo' })).toEqual({
+assert.deepEqual(await client.run('terminate', { pid: 42, name: 'Foo' }), {
   type: 'toast',
   text: 'Sent TERM to 42',
 })
-expect(client.host.invalidations()).toBe(1)
+assert.equal(client.host.invalidations(), 1)
 ```
 
 ## Testing each part
@@ -235,11 +238,11 @@ Commands are tested through `search`. Unfinished input is guidance, not an error
 
 ```ts
 const client = createTestClient(extension)
-expect((await client.search('translate Hello World -l fr'))[0]?.title).toBe('Bonjour le monde')
-expect((await client.search('translate'))[0]?.title).toBe('translate <text>') // missing required argument
-expect((await client.search('translate Hi -l english'))[0]?.title).toBe('language must be a two-letter code') // invalid
-expect((await client.search('')).map((r) => r.title)).toEqual(['translate']) // command list
-expect(client.host.requests).toHaveLength(0) // nothing was fetched
+assert.equal((await client.search('translate Hello World -l fr'))[0]?.title, 'Bonjour le monde')
+assert.equal((await client.search('translate'))[0]?.title, 'translate <text>') // missing required argument
+assert.equal((await client.search('translate Hi -l english'))[0]?.title, 'language must be a two-letter code') // invalid
+assert.deepEqual((await client.search('')).map((r) => r.title), ['translate']) // command list
+assert.equal(client.host.requests.length, 0) // nothing was fetched
 ```
 
 The last line is a useful habit: prove that guidance rows do not trigger network or process calls.
@@ -248,12 +251,12 @@ The last line is a useful habit: prove that guidance rows do not trigger network
 
 ```ts
 const form = await client.view(createMemo) // a form view: type 'form', submit 'new_memo_submit'
-expect(form).toMatchObject({ type: 'form', submit: 'new_memo_submit' })
-expect(await client.submit(createMemo, { title: 'Tea', body: 'x' })).toEqual({
+assert.partialDeepStrictEqual(form, { type: 'form', submit: 'new_memo_submit' })
+assert.deepEqual(await client.submit(createMemo, { title: 'Tea', body: 'x' }), {
   type: 'pop',
   toast: 'Saved',
 })
-expect(await client.submit(createMemo, { title: ' ', body: '' })).toEqual({
+assert.deepEqual(await client.submit(createMemo, { title: ' ', body: '' }), {
   type: 'fieldErrors',
   errors: { title: 'Required' },
 })
@@ -278,14 +281,14 @@ const client = createTestClient(
 )
 await client.search('hi')
 await client.action(save, { text: 'a' })
-expect(log).toEqual(['>search:search', '<', '>action:save', '<'])
+assert.deepEqual(log, ['>search:search', '<', '>action:save', '<'])
 ```
 
 A plugin's `context()` fields reach handlers at runtime; test them by asserting on the rows or toasts your handler produces from them. Pass `{ query }` through `client.run('name', null, { query: 'q' })` or `client.view(page, null, 'q')` when the context depends on the query. Plugin-added actions are reachable by name with `client.run`.
 
 ### Catalogues
 
-`await client.items()` returns whatever your loader returned (an array, or `{ items, ttl, cursor, more }`), and `client.items('more', cursor)` tests paging. Combine it with `expect(client.adapter.search).toBeUndefined()` to document that the extension is catalog-only.
+`await client.items()` returns whatever your loader returned (an array, or `{ items, ttl, cursor, more }`), and `client.items('more', cursor)` tests paging. Combine it with `assert.equal(client.adapter.search, undefined)` to document that the extension is catalog-only.
 
 ### Preferences
 
@@ -293,7 +296,7 @@ Pass `preferences` to the client. An out-of-range or unknown value falls back to
 
 ## Type-level tests
 
-The framework's guarantees are mostly compile-time, so test them at compile time. Write the code that must not compile, mark the line with `// @ts-expect-error`, and let `tsc --noEmit` fail if it *does* compile. Put them in `tests/types.test-d.ts` (not matched by `bun test`; included by the scaffolded `tsconfig.json` through `tests`):
+The framework's guarantees are mostly compile-time, so test them at compile time. Write the code that must not compile, mark the line with `// @ts-expect-error`, and let `tsc --noEmit` fail if it *does* compile. Put them in `tests/types.test-d.ts` (not matched by the `tests/**/*.test.ts` glob; included by the scaffolded `tsconfig.json` through `tests`):
 
 ```ts
 import { defineAction } from '@dupin/framework'
@@ -335,7 +338,7 @@ defineCommand({
 })
 ```
 
-Run them with `bun run typecheck` (`tsc --noEmit`). The framework's own suite does exactly this in `tests/types/`.
+Run them with your `typecheck` script (`tsc --noEmit`). The framework's own suite does exactly this in `tests/types/`.
 
 ## Fixtures for `dupin ext test`
 
@@ -447,7 +450,7 @@ All examples and all eight migrated extensions have fixtures (`examples/*/fixtur
 
 ## The contract test
 
-`bun run test:contract` runs `tests/contract/dupin-cli.test.ts`. For every package under `examples/` and `migrations/` it:
+In the framework repository, `bun run test:contract` runs `tests/contract/dupin-cli.test.ts`. For every package under `examples/` and `migrations/` it:
 
 1. builds it with the framework CLI (`dupin-fw build`),
 2. runs `dupin ext check <dir>` and expects exit `0`,
@@ -456,15 +459,15 @@ All examples and all eight migrated extensions have fixtures (`examples/*/fixtur
 It also checks that `dupin-fw check` passes for every package without Dupin. The real Dupin binary is read from the `DUPIN_BIN` environment variable, defaulting to `/Applications/Dupin.app/Contents/MacOS/dupin`; **when no binary exists at that path, the Dupin tests are skipped** (so Linux CI stays green), and only the `dupin-fw check` test runs:
 
 ```sh
-DUPIN_BIN=/path/to/dupin bun run test:contract
+DUPIN_BIN=/path/to/dupin bun run test:contract   # in the framework repository
 ```
 
 Copy this pattern for your own package: build, `dupin ext check`, `dupin ext test`, guarded by an existence check on the binary.
 
 ## Continuous integration
 
-- **Always, on any OS:** `bun install --frozen-lockfile`, `bun run typecheck` (also covers type-level tests), `bun test` (unit tests with the mock host), and `bun run check` (`dupin-fw check`: bundle plus manifest validation). None of these needs Dupin. This is what the framework's own CI runs (typecheck and `bun test` on Ubuntu).
-- **Bundle freshness:** After `dupin-fw build`, run `git diff --exit-code dist`. The build is deterministic, so a diff means someone forgot to commit the bundle. Use the same Bun version locally and in CI.
+- **Always, on any OS:** a frozen-lockfile install (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, or `bun install --frozen-lockfile`), `typecheck` (also covers type-level tests), `test` (unit tests with the mock host), and `check` (`dupin-fw check`: bundle plus manifest validation). None of these needs Dupin. The framework's own CI runs the equivalent on Ubuntu, and also scaffolds a project with every package manager (npm, pnpm, yarn, bun) on Node 22 and 24 (`node scripts/pm-matrix.ts`).
+- **Bundle freshness:** After `dupin-fw build`, run `git diff --exit-code dist`. The build is deterministic, so a diff means someone forgot to commit the bundle. Use the same esbuild version (the one in your lockfile) locally and in CI.
 - **On macOS runners with Dupin installed:** Add `dupin ext check .` and `dupin ext test .`, plus `dupin ext types . --check` to catch a stale `dupin.d.ts`. Dupin only runs on macOS, so these steps cannot run on Linux.
 - Keep one `consent` fixture per capability and one test of `validateManifest(pkg, { extension })`, so that adding a capability use without declaring it fails CI.
 
@@ -474,10 +477,10 @@ Copy this pattern for your own package: build, `dupin ext check`, `dupin ext tes
 - **Unlisted services reject** with `unavailable`. If a handler touches `sdk.clipboard`, `sdk.windows`, and friends, the test must stub them or avoid them.
 - **`http` keys are exact URLs.** A reordered query string or an unencoded space misses the reply.
 - **`exec` inputs must be strings.** Use `String(pid)`, not `pid`.
-- **Do not import values from `'dupin'`** in `src/extension.ts` (not even in tests): Bun has no such package. Use `sdk`.
-- **Module state does not survive a call in Dupin**, but it does in `bun test`. A module-level cache that passes unit tests will not work in the real runtime; fixtures catch it.
+- **Do not import values from `'dupin'`** in `src/extension.ts` (not even in tests): the runtime that loads `src/extension.ts` at test and build time (Node or Bun) has no such package. Use `sdk`.
+- **Module state does not survive a call in Dupin**, but it does in your unit tests. A module-level cache that passes unit tests will not work in the real runtime; fixtures catch it.
 - **`client.action()` throws synchronously** for an invalid payload (see above).
-- **Dupin's runtime has no `TextEncoder`, timers, `console`, or `Intl`.** Bun does, so tests cannot catch use of them; `dupin ext check` and `dupin ext test` will.
+- **Dupin's runtime has no `TextEncoder`, timers, `console`, or `Intl`.** Node and Bun do, so tests cannot catch use of them; `dupin ext check` and `dupin ext test` will.
 - **`--update` is not a review.** Read the diff.
 
 ## See also

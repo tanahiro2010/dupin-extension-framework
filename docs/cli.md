@@ -4,26 +4,28 @@
 
 ```sh
 dupin-fw create my-ext --template basic   # scaffold a package
-cd my-ext && bun install                  # install dependencies
+cd my-ext && npm install                  # install dependencies (or pnpm / yarn / bun)
 dupin-fw check                            # build and validate package.json
-bun test                                  # run unit tests without Dupin
+npm test                                  # run unit tests without Dupin
 dupin ext test .                          # replay fixtures in Dupin's runtime
 ```
 
 ## Running it from a clone
 
-`@dupin/framework` is **not published to npm yet**, so `bunx dupin-fw` is not available. Run the CLI from a local clone of the repository:
+`@dupin/framework` is **not published to npm yet**, so `npx dupin-fw` (or `pnpm dlx`, `yarn dlx`, `bunx`) is not available. Run the CLI from a local clone of the repository. You need Node.js 22.18 or newer and any of npm, pnpm, yarn, or Bun:
 
 ```sh
 git clone https://github.com/tanahiro2010/dupin-extension-framework
 cd dupin-extension-framework
-bun install
-bun src/cli/main.ts create ../my-extension --template basic
+npm install   # the prepare script compiles dist/; pnpm, yarn, and bun work too
+node dist/cli/main.js create ../my-extension --template basic
 ```
 
-`package.json` declares `src/cli/main.ts` as the `dupin-fw` binary (`"bin": { "dupin-fw": "./src/cli/main.ts" }`) with a `#!/usr/bin/env bun` shebang, which requires Bun. Throughout this page, `dupin-fw <command>` refers to `bun <path-to-clone>/src/cli/main.ts <command>` until the package is published.
+Under Bun, `bun src/cli/main.ts create ...` still works.
 
-When you scaffold a project from a Git clone of the framework (the clone has a `.git` folder), the generated `package.json` references the clone via `"@dupin/framework": "file:/abs/path/to/clone"`. Running `bun install` in the scaffolded project links the clone's `dupin-fw` bin into `node_modules/.bin`, enabling `bun run build` and `bun run check`. Outside a clone the dependency would be `"latest"`. If you move or delete the clone, edit that path.
+The library is compiled to `dist/` with `tsc`, and `package.json` declares `dist/cli/main.js` as the `dupin-fw` binary (`"bin": { "dupin-fw": "./dist/cli/main.js" }`) with a `#!/usr/bin/env node` shebang. The package requires Node 22.18 or newer (`"engines": { "node": ">=22.18" }`) because Node strips TypeScript types natively, which lets `dupin-fw check`, `dupin-fw docs`, and the build import your `src/extension.ts`; only erasable syntax is allowed. Throughout this page, `dupin-fw <command>` refers to `node <path-to-clone>/dist/cli/main.js <command>` until the package is published.
+
+When you scaffold a project from a Git clone of the framework (the clone has a `.git` folder), the generated `package.json` references the clone via `"@dupin/framework": "file:/abs/path/to/clone"`. Installing in the scaffolded project links the clone's `dupin-fw` bin into `node_modules/.bin`, enabling the `build` and `check` scripts. The clone's `dist/` must exist, which the clone's own install guarantees. Outside a clone the dependency would be `"latest"`. If you move or delete the clone, edit that path.
 
 ## Synopsis
 
@@ -36,7 +38,7 @@ dupin-fw <command> [dir]
   check  [dir]   build, then validate package.json and the entry's exports
   dev    [dir]   rebuild on every change under src/
   types  [dir]   refresh dupin.d.ts
-  test   [dir]   run bun test in the package
+  test   [dir]   run the package's test script
   docs   [dir]   print Markdown reference generated from src/extension.ts
 ```
 
@@ -60,10 +62,16 @@ The CLI always minifies output and does not emit sourcemaps (call `buildExtensio
 ## `create`
 
 ```sh
-dupin-fw create <dir> [--template basic|command|memo]
+dupin-fw create <dir> [--template basic|command|memo] [--pm npm|pnpm|yarn|bun] [--framework <spec>]
 ```
 
-Creates a new extension package in `<dir>` (created if needed; default template: `basic`). `<dir>` must appear immediately after `create`; `--template` may follow.
+Creates a new extension package in `<dir>` (created if needed; default template: `basic`). `<dir>` must appear immediately after `create`; the options may follow.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--template` | `basic` | Template to scaffold: `basic`, `command`, or `memo`. |
+| `--pm` | The manager that launched the CLI, else `npm` | Package manager to target. It only changes the printed next steps and the manager-specific config files (see [Package managers](#package-managers)). |
+| `--framework <spec>` | `file:<clone>` inside a clone, else `latest` | Overrides the `@dupin/framework` dependency spec, for example a packed tarball (`file:/path/dupin-framework-0.1.0.tgz`). |
 
 The extension ID is derived from the final path segment of `<dir>`: lowercased, non-`[a-z0-9-]` runs replaced with `-`, truncated to 64 characters (falling back to `my-extension` when nothing is left). For example, `./My_Ext` becomes `my-ext`. The ID is used for `package.json`'s `name`, the manifest `title`, and the `name` in `defineExtension`.
 
@@ -71,11 +79,13 @@ The extension ID is derived from the final path segment of `<dir>`: lowercased, 
 
 | File | Contents |
 | --- | --- |
-| `package.json` | `name`, `version: "0.1.0"`, `type: "module"`, `keywords: ["dupin-extension"]`, `source: "src/extension.ts"`, scripts `build` (`dupin-fw build`), `check` (`dupin-fw check`), `test` (`bun test`), and `typecheck` (`tsc --noEmit`), the framework dependency, `@types/bun` and `typescript` as dev dependencies, and the `dupin` manifest: `title` (the ID), `keyword`, `main: "dist/main.js"`, plus the template's extra keys. |
+| `package.json` | `name`, `version: "0.1.0"`, `type: "module"`, `keywords: ["dupin-extension"]`, `source: "src/extension.ts"`, scripts `build` (`dupin-fw build`), `check` (`dupin-fw check`), `dev` (`dupin-fw dev`), `test` (`node --test "tests/**/*.test.ts"`), and `typecheck` (`tsc --noEmit`), `engines.node` of `>=22.18`, the framework dependency, `@types/node` (`^22`) and `typescript` (`^5.9`) as dev dependencies, and the `dupin` manifest: `title` (the ID), `keyword`, `main: "dist/main.js"`, plus the template's extra keys. |
 | `src/extension.ts` | Template extension with the extension name substituted. |
-| `tests/extension.test.ts` | Starter unit test using [`createTestClient`](testing.md). |
-| `tsconfig.json` | Strict TypeScript config: ES2023, bundler module resolution, `strict`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `noEmit`, Bun types, including `src`, `tests`, and `dupin.d.ts`. |
+| `tests/extension.test.ts` | Starter unit test using `node:test`, `node:assert/strict`, and [`createTestClient`](testing.md). |
+| `tsconfig.json` | Strict TypeScript config: ES2023, bundler module resolution, `strict`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `noEmit`, `types: ["node"]`, including `src`, `tests`, and `dupin.d.ts`. |
 | `dupin.d.ts` | Copy of the framework's vendored Dupin SDK types (apiVersion 5). |
+| `.yarnrc.yml` | Only with `--pm yarn`: `nodeLinker: node-modules`. |
+| `pnpm-workspace.yaml` | Only with `--pm pnpm`: approves esbuild's build script (`allowBuilds: { esbuild: true }` and `onlyBuiltDependencies: [esbuild]`). |
 
 `create` does not generate `fixtures/`, `README.md`, `.gitignore`, or icons. Add those yourself; keep `dist/` out of any `.gitignore`.
 
@@ -91,17 +101,17 @@ The extension ID is derived from the final path segment of `<dir>`: lowercased, 
 
 ```text
 created ./my-ext from the "basic" template
-  cd ./my-ext && bun install && bun run build
+  cd ./my-ext && npm install && npm run build
 ```
 
 | Exit | Condition |
 | --- | --- |
 | `0` | Package created. |
-| `1` | No `<dir>` (usage printed to stderr), `<dir>/package.json` already exists, or unknown template name (`unknown template "nope"; choose one of: basic, memo, command`). Nothing is written in the last two cases. |
+| `1` | No `<dir>` (usage printed to stderr), `<dir>/package.json` already exists, an unknown template name (`unknown template "nope"; choose one of: basic, memo, command`), or an unknown package manager (`unknown package manager "x"; choose one of: npm, pnpm, yarn, bun`). Nothing is written in the last three cases. |
 
 `create` only guards against an existing `package.json`; it overwrites `src/extension.ts`, `tests/extension.test.ts`, `tsconfig.json`, and `dupin.d.ts` if they exist. Run it in a fresh folder.
 
-After creating: `cd`, `bun install`, `bun test` (works without Dupin), `bun run check`. Rename the `keyword` and `title` in `package.json` before you share the package.
+After creating: `cd`, install with your package manager, run the `test` script (works without Dupin), then the `check` script. The printed next steps use the commands of the selected manager. Rename the `keyword` and `title` in `package.json` before you share the package.
 
 ## `build`
 
@@ -160,7 +170,7 @@ Copies the framework's vendored `vendor/dupin.d.ts` (apiVersion 5) to `<dir>/dup
 dupin-fw test [dir]
 ```
 
-Spawns `bun test` in `<dir>` with inherited stdio and exits with Bun's exit code. It is exactly `cd <dir> && bun test`; it takes no filters (run `bun test <pattern>` yourself for that). Does not run `dupin ext test`. See [Testing](testing.md).
+Runs `<pm> run test` in `<dir>` with inherited stdio and exits with that process's exit code. `<pm>` is the manager whose lockfile is in `<dir>` (`bun.lock` or `bun.lockb`, `pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`), else the manager that launched the CLI, else npm. It takes no filters (run your test runner yourself for that, for example `node --test tests/x.test.ts`). Does not run `dupin ext test`. See [Testing](testing.md).
 
 ## `docs`
 
@@ -200,6 +210,23 @@ dupin-fw docs . > COMMANDS.md
 
 Exits `0`; a module without a default export fails with a stack trace.
 
+## Package managers
+
+`dupin-fw` works with npm, pnpm, yarn, and bun. It never installs anything itself; the manager only matters in three places:
+
+- **`create`:** `--pm` selects the manager for the printed next steps and the config files below. Without it, the manager that launched the CLI is detected from `npm_config_user_agent` (so `npx`, `pnpm dlx`, `yarn dlx`, and `bunx` are recognised) and npm is the fallback.
+- **`test`:** runs `<pm> run test`, choosing the manager by the lockfile in the folder, then by the launching manager, then npm.
+- **Your scripts:** the scaffolded scripts call `dupin-fw`, `node`, and `tsc` directly, so they behave the same everywhere.
+
+Per-manager notes:
+
+| Manager | Note |
+| --- | --- |
+| npm | Nothing extra. |
+| pnpm | pnpm refuses to install while a dependency build script is unapproved. The scaffold's `pnpm-workspace.yaml` approves esbuild (`allowBuilds: { esbuild: true }`, `onlyBuiltDependencies: [esbuild]`). If you add dependencies with install scripts, approve them with `pnpm approve-builds`. |
+| yarn | The scaffold's `.yarnrc.yml` sets `nodeLinker: node-modules`, because the `file:` framework link and the Node-based tooling expect a regular `node_modules` folder rather than Plug'n'Play. |
+| bun | Works as is. Tests written with `bun:test` keep working under `bun test`. |
+
 ## Exit code summary
 
 | Command | `0` | `1` |
@@ -212,14 +239,14 @@ Exits `0`; a module without a default export fails with a stack trace.
 | `dev` | After interrupt | — |
 | `types` | Always | — |
 | `docs` | Always | — |
-| `test` | Bun exit code | Bun exit code |
+| `test` | The test script's exit code | The test script's exit code |
 
 ## Relationship with `dupin ext`
 
 | `dupin-fw` | `dupin ext` | Difference |
 | --- | --- | --- |
 | `create` | `new <dir> [--ts \| --bundle]` | `dupin-fw create` scaffolds a framework project with a unit test but no fixtures; `dupin ext new` scaffolds a raw-SDK package with a fixture and a `README.md`. |
-| `build` | `build <dir> [--sourcemap]` | Bun bundler with generated adapter entry vs. Rolldown bundler without entry generation. Use `dupin-fw build`. |
+| `build` | `build <dir> [--sourcemap]` | esbuild bundler with generated adapter entry vs. Rolldown bundler without entry generation. Use `dupin-fw build`. |
 | `check` | `check <dir> [--json]` | Fast framework pre-check vs. full validation in Dupin's extension host. Run both. |
 | `dev` | `dev <dir> [--sourcemap]` | `dupin-fw dev` only rebuilds `dist/`; `dupin ext dev` publishes a live copy to the extensions folder. Use `dupin-fw dev` + `dupin ext install .`. |
 | `types` | `types <dir> [--check] [--json]` | Vendored SDK snapshot vs. installed Dupin's types. |
@@ -255,8 +282,8 @@ The fixture format and `dupin ext test` flow are described in [Testing](testing.
 
 ## Recommended workflow
 
-1. **Scaffold:** `dupin-fw create my-ext --template command && cd my-ext && bun install`.
-2. **Develop with unit tests:** Edit `src/extension.ts` and `tests/extension.test.ts`, iterating with `bun test` (or leave `dupin-fw test` in a terminal). This loop needs neither a build nor Dupin and is the fastest.
+1. **Scaffold:** `dupin-fw create my-ext --template command && cd my-ext && npm install` (or your manager's install).
+2. **Develop with unit tests:** Edit `src/extension.ts` and `tests/extension.test.ts`, iterating with your `test` script (`npm test`, or leave `dupin-fw test` in a terminal). This loop needs neither a build nor Dupin and is the fastest.
 3. **Keep `package.json` in sync:** Declare capabilities in `package.json` (`manifestFromExtension` can generate the block) and add a `validateManifest(pkg, { extension })` test.
 4. **Build and check:** Run `dupin-fw check`, then `dupin ext check .`, which loads the bundle in Dupin's real extension host. Run `dupin-fw dev` in a background terminal to rebuild on save.
 5. **Add fixtures:** Hand-write the smallest fixture, `{ "fixture": 1, "steps": [{ "query": "hello" }] }`, in `fixtures/`, then populate the `expect` blocks with `dupin ext test . --update` and review the diff, because `--update` records whatever the extension produced. Add `replies` for http, exec, and storage, and a `consent` fixture for each capability.
@@ -266,12 +293,17 @@ The fixture format and `dupin ext test` flow are described in [Testing](testing.
 Example CI job (runs without Dupin; the `dupin ext` steps need the Dupin app and therefore macOS):
 
 ```yaml
-- run: bun install --frozen-lockfile
-- run: bunx tsc --noEmit
-- run: bun test
-- run: bun run check
+- uses: actions/setup-node@v4
+  with:
+    node-version: 22
+- run: npm ci
+- run: npx tsc --noEmit
+- run: npm test
+- run: npm run check
 - run: git diff --exit-code dist   # verify committed bundle is up to date
 ```
+
+For another package manager, swap the install and run steps (`pnpm install --frozen-lockfile`, `yarn install --immutable`, or `bun install --frozen-lockfile` with `oven-sh/setup-bun`) and keep Node 22.18 or newer, since the build needs it. Pin the same esbuild version (via your lockfile) locally and in CI so the bundle diff stays empty.
 
 See [Testing](testing.md#continuous-integration) for adding macOS `dupin ext` steps.
 

@@ -64,13 +64,13 @@ Without the declaration, the action fails with a `DupinError` and Dupin reports 
 
 ## Quick start
 
-`@dupin/framework` is not published to npm yet. Clone the repository and run the CLI directly with [Bun](https://bun.sh):
+`@dupin/framework` is not published to npm yet. Clone the repository and run the CLI directly. You need Node.js 22.18 or newer and any of npm, pnpm, yarn, or Bun:
 
 ```sh
 git clone https://github.com/tanahiro2010/dupin-extension-framework
-cd dupin-extension-framework && bun install
-bun src/cli/main.ts create ../my-extension --template basic   # or: command, memo
-cd ../my-extension && bun install && bun test
+cd dupin-extension-framework && npm install   # compiles dist/ (pnpm, yarn, and bun work too)
+node dist/cli/main.js create ../my-extension --template basic   # or: command, memo
+cd ../my-extension && npm install && npm test
 ```
 
 See the [Quick Start](quick-start) guide to build, validate, and run your extension in Dupin.

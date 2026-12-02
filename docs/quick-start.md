@@ -4,11 +4,12 @@ This guide walks you through creating, testing, building, and running a Dupin ex
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) 1.3 or newer
+- [Node.js](https://nodejs.org) 22.18 or newer (Node strips TypeScript types natively, which `dupin-fw check` and the build rely on to import `src/extension.ts`)
+- A package manager: npm, pnpm, yarn, or [Bun](https://bun.sh). Install and run commands are shown for each; pick one and stay with it.
 - Dupin installed on macOS (Dupin runs extensions on macOS only; unit tests and builds work on any OS)
 
 ::: warning Not on npm yet
-`@dupin/framework` is not published to npm yet. Run the CLI from a clone of the repository; the generated project links to that clone via a `file:` dependency. Once published, the same commands will work with `bunx`.
+`@dupin/framework` is not published to npm yet. Run the CLI from a clone of the repository; the generated project links to that clone via a `file:` dependency. Once published, the same commands will work with `npx`, `pnpm dlx`, `yarn dlx`, or `bunx`.
 :::
 
 ## 1. Get the framework
@@ -16,16 +17,39 @@ This guide walks you through creating, testing, building, and running a Dupin ex
 ```sh
 git clone https://github.com/tanahiro2010/dupin-extension-framework
 cd dupin-extension-framework
-bun install
+npm install   # or pnpm / yarn / bun install
 ```
+
+The install runs the `prepare` script, which compiles the framework to `dist/`. The scaffolded project depends on that folder, so make sure the install finished.
 
 ## 2. Scaffold an extension
 
 ```sh
-bun src/cli/main.ts create ../my-extension --template basic
+node dist/cli/main.js create ../my-extension --template basic
 cd ../my-extension
+```
+
+::: code-group
+
+```sh [npm]
+npm install
+```
+
+```sh [pnpm]
+pnpm install
+```
+
+```sh [yarn]
+yarn install
+```
+
+```sh [bun]
 bun install
 ```
+
+:::
+
+`create` detects the package manager that launched it (falling back to npm) and tailors the printed next steps and manager-specific config files; pass `--pm npm|pnpm|yarn|bun` to choose explicitly. See [Package managers](cli.md#package-managers). Under Bun, `bun src/cli/main.ts create ...` works as well.
 
 Choose the template closest to what you are building:
 
@@ -68,33 +92,74 @@ export default defineExtension({
 
 ```ts
 // tests/extension.test.ts
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
 import extension from '../src/extension.ts'
 
 test('greets the query', async () => {
   const client = createTestClient(extension)
-  expect((await client.search('Dupin'))[0]?.title).toBe('Hello, Dupin!')
+  assert.equal((await client.search('Dupin'))[0]?.title, 'Hello, Dupin!')
 })
 ```
 
 Run the tests and type checker:
 
-```sh
-bun test
+::: code-group
+
+```sh [npm]
+npm test
+npm run typecheck
+```
+
+```sh [pnpm]
+pnpm test
+pnpm run typecheck
+```
+
+```sh [yarn]
+yarn test
+yarn typecheck
+```
+
+```sh [bun]
+bun run test
 bun run typecheck
 ```
+
+:::
+
 
 `createTestClient` runs your extension against an in-memory mock of the `dupin` module, so you can test searches, actions, views, and forms without launching Dupin. See [Testing](testing.md) for details.
 
 ## 5. Build and check
 
-```sh
-bun run build   # runs dupin-fw build -> writes dist/main.js (single minified ES module)
-bun run check   # builds, then validates package.json and the bundle's exports
+::: code-group
+
+```sh [npm]
+npm run build   # runs dupin-fw build -> writes dist/main.js (single minified ES module)
+npm run check   # builds, then validates package.json and the bundle's exports
 ```
 
-`bun run check` catches common issues before Dupin loads the bundle: an invalid `name` or `keyword`, typed storage used without a `storage` capability, `preferences` that drift from `definePreferences`, a missing `emptyQuery` for commands, or Node built-in imports that slipped into the bundle. See [Manifest and Build](manifest-and-build.md).
+```sh [pnpm]
+pnpm run build
+pnpm run check
+```
+
+```sh [yarn]
+yarn build
+yarn check
+```
+
+```sh [bun]
+bun run build
+bun run check
+```
+
+:::
+
+
+`check` catches common issues before Dupin loads the bundle: an invalid `name` or `keyword`, typed storage used without a `storage` capability, `preferences` that drift from `definePreferences`, a missing `emptyQuery` for commands, or Node built-in imports that slipped into the bundle. See [Manifest and Build](manifest-and-build.md).
 
 ## 6. Run it in Dupin
 
@@ -110,16 +175,33 @@ dupin ext test .                  # replays fixtures/*.json, if you wrote any
 
 While iterating, keep the bundle fresh with the project's `dev` script:
 
-```sh
-bun run dev    # dupin-fw dev: rebuilds dist/main.js whenever a file under src/ changes
+::: code-group
+
+```sh [npm]
+npm run dev    # dupin-fw dev: rebuilds dist/main.js whenever a file under src/ changes
 ```
+
+```sh [pnpm]
+pnpm run dev
+```
+
+```sh [yarn]
+yarn dev
+```
+
+```sh [bun]
+bun run dev
+```
+
+:::
+
 
 `dupin ext check`, `run` and `test` read the built `dist/main.js`, so a rebuild is all they need. To use the extension from the launcher, install the folder as a local extension with `dupin ext install .` (see Dupin's distribution docs), then open the launcher and type the keyword from your manifest (`hello` for the `basic` template), a space and a query.
 
 Do not use `dupin ext dev` for framework packages; see [CLI](cli.md#why-dupin-ext-build-and-dupin-ext-dev-are-the-wrong-tools-here) for why.
 
 ::: tip Running the CLI from the clone
-`dupin-fw` is linked into the project's `node_modules/.bin`, so `bun run build`, `bun run check` and `bun run dev` work inside the extension. Calling `bun src/cli/main.ts <command> <dir>` from the framework clone also works, but the directory argument must then name the extension (`bun src/cli/main.ts dev ../my-extension`); a bare `.` would be the clone itself.
+`dupin-fw` is linked into the project's `node_modules/.bin`, so the `build`, `check` and `dev` scripts work inside the extension. Calling `node dist/cli/main.js <command> <dir>` from the framework clone also works, but the directory argument must then name the extension (`node dist/cli/main.js dev ../my-extension`); a bare `.` would be the clone itself.
 :::
 
 ::: tip Commit `dist/main.js`
@@ -165,4 +247,4 @@ Each feature below can be added independently:
 | `the bundle imports Node built-in "fs"` | Your code or a dependency imports a Node built-in. Use Dupin's host services (`sdk.http`, `sdk.storage`, etc.) instead. |
 | `needs-consent` when a search runs | Declare the capability in `package.json`, then allow the scope in Dupin. |
 | Nothing happens after typing the keyword | `keyword` must be a single word without spaces. Set `"emptyQuery": true` in `package.json` if the extension should respond before the user types a query. |
-| `dupin ext check` cannot find the module | Ensure `dupin.main` points to the built file (`dist/main.js`) and run `bun run build`. |
+| `dupin ext check` cannot find the module | Ensure `dupin.main` points to the built file (`dist/main.js`) and run your `build` script. |

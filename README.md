@@ -24,15 +24,15 @@ Point `"source"` in `package.json` at `src/extension.ts`, and `dupin-fw build` g
 
 See the full walkthrough in the [Quick Start guide](https://tanahiro2010.github.io/dupin-extension-framework/quick-start).
 
-`@dupin/framework` is not published to npm yet, so run the CLI from a clone of this repository:
+`@dupin/framework` is not published to npm yet, so run the CLI from a clone of this repository. You need Node.js 22.18 or newer and any of npm, pnpm, yarn, or Bun (use `pnpm`, `yarn`, or `bun` in place of `npm` below):
 
 ```sh
 git clone https://github.com/tanahiro2010/dupin-extension-framework
-cd dupin-extension-framework && bun install
-bun src/cli/main.ts create ../my-extension --template basic   # or: command, memo
-cd ../my-extension && bun install
-bun test            # run unit tests without Dupin
-bun run check       # bundle + validate package.json
+cd dupin-extension-framework && npm install   # the prepare script compiles dist/
+node dist/cli/main.js create ../my-extension --template basic   # or: command, memo
+cd ../my-extension && npm install
+npm test            # run unit tests without Dupin
+npm run check       # bundle + validate package.json
 ```
 
 Available `dupin-fw` commands: `create`, `build`, `check`, `dev`, `types`, `test`, and `docs` (`docs` prints a Markdown reference generated from `src/extension.ts`). The build produces a single minified ES module (`dist/main.js`). Commit `dist/main.js` to your repository—Dupin installs extensions directly from Git without running a build step.
@@ -58,6 +58,8 @@ Available `dupin-fw` commands: `create`, `build`, `check`, `dev`, `types`, `test
 - **Upstream ports & benchmarks:** All eight upstream Dupin extensions were ported and verified against their original fixtures in [`migrations/`](migrations). See [Migration Report](docs/migration-report.md) and [Performance](docs/performance.md).
 
 ## Development
+
+Working on the framework itself still requires [Bun](https://bun.sh): its unit tests use `bun:test` and its scripts run under Bun. Extensions built with the framework do not need Bun.
 
 ```sh
 bun install

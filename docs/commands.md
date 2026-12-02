@@ -343,7 +343,8 @@ The general limits are in the [constraints table](concepts.md#dupin-runtime-cons
 `createTestClient` runs the real adapter against a mock host. `client.search(q)` returns rows with sections flattened, and `client.searchRaw(q)` returns the answer as is. This is condensed from `examples/translator/tests/extension.test.ts`:
 
 ```ts
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
 import extension from '../src/extension.ts'
 
@@ -355,10 +356,10 @@ const http = {
 
 test('handles valid, incomplete, and invalid input', async () => {
   const client = createTestClient(extension, { http })
-  expect((await client.search('translate Hello World'))[0]?.title).toBe('こんにちは世界')
-  expect((await client.search('translate'))[0]?.title).toBe('translate <text>')
-  expect((await client.search('translate Hi -l english'))[0]?.title).toBe('language must be a two-letter code')
-  expect((await client.search('')).map((r) => r.title)).toEqual(['translate'])
+  assert.equal((await client.search('translate Hello World'))[0]?.title, 'こんにちは世界')
+  assert.equal((await client.search('translate'))[0]?.title, 'translate <text>')
+  assert.equal((await client.search('translate Hi -l english'))[0]?.title, 'language must be a two-letter code')
+  assert.deepEqual((await client.search('')).map((r) => r.title), ['translate'])
 })
 ```
 

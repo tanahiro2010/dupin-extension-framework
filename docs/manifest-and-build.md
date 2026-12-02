@@ -28,7 +28,7 @@ export default defineExtension({
 })
 ```
 
-`bun run build` (`dupin-fw build`) bundles `src/extension.ts` into `dist/main.js`, and `dupin-fw check` builds and validates the manifest. Commit `dist/main.js`: Dupin installs extensions from Git without running a build step.
+`npm run build` (`dupin-fw build`; use your package manager's `run`) bundles `src/extension.ts` into `dist/main.js`, and `dupin-fw check` builds and validates the manifest. Commit `dist/main.js`: Dupin installs extensions from Git without running a build step.
 
 ## Top-level `package.json` fields
 
@@ -226,7 +226,7 @@ Checks run only when the corresponding option is provided (`extension` for defin
 | `missing-keyword` | error | Neither `keyword` nor `shaders` is set. | Add `keyword`. |
 | `invalid-keyword` | error | `keyword` is empty, has whitespace, is not a string, or exceeds 32 UTF-8 bytes (non-ASCII letters count for more than one). | Use a short ASCII word. |
 | `invalid-main` | error | `main` does not end in `.js`, `.mjs`, `.ts`, `.mts`, or `.tsx`. | Point `main` at a valid module file. |
-| `main-missing` | error | `exists(main)` returned `false`. | Run `bun run build` and ensure `dist/` is tracked. |
+| `main-missing` | error | `exists(main)` returned `false`. | Run your `build` script and ensure `dist/` is tracked. |
 | `too-many-preferences` | error | More than 16 preferences. | Reduce to 16 or fewer. |
 | `unknown-capability` | error | Capability name not in Dupin's 17 capabilities. | Check spelling against the capabilities table. |
 | `invalid-storage` | error | `capabilities.storage` lacks a numeric `quotaBytes`. | Set `{ "quotaBytes": 1048576 }`. |
@@ -244,13 +244,14 @@ Checks run only when the corresponding option is provided (`extension` for defin
 `dupin-fw check` loads `src/extension.ts` (when the source filename is `extension.{ts,mts,js,mjs}`) and passes `extension`, `exports`, and `exists` to `validateManifest`, so from the CLI you get the structural checks, `main-missing`, `no-entry`, and the definition checks (`storage-undeclared`, `preferences-mismatch`, `empty-query`, `missing-export`). If the source file is not named `extension.*`, the definition is not loaded and those four do not run. You can also assert manifest consistency in unit tests:
 
 ```ts
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { validateManifest } from '@dupin/framework/manifest'
 import pkg from '../package.json'
 import extension from '../src/extension.ts'
 
 test('manifest matches the definition', () => {
-  expect(validateManifest(pkg, { extension }).filter((d) => d.severity === 'error')).toEqual([])
+  assert.deepEqual(validateManifest(pkg, { extension }).filter((d) => d.severity === 'error'), [])
 })
 ```
 
@@ -309,7 +310,7 @@ const result = await buildExtension({
 if (!result.ok) console.error(result.diagnostics)
 ```
 
-`buildExtension(options): Promise<BuildResult>` bundles an extension into a single ES module using `Bun.build` (`target: 'browser'`, `format: 'esm'`, `splitting: false`, `external: ['dupin']`). Only `dupin` stays external, because Dupin provides it at runtime.
+`buildExtension(options): Promise<BuildResult>` bundles an extension into a single ES module using [esbuild](https://esbuild.github.io) (`platform: 'browser'`, `format: 'esm'`, no code splitting, `charset: 'utf8'`, no legal comments, `external: ['dupin']`). Only `dupin` stays external, because Dupin provides it at runtime.
 
 ### Options
 
@@ -319,7 +320,7 @@ if (!result.ok) console.error(result.diagnostics)
 | `extension` | `string` | none | Module default-exporting a `defineExtension()` result; the entry is generated automatically. |
 | `outfile` | `string` | required | Output path (parent directories are created automatically). |
 | `minify` | `boolean` | `false` | Minify output (`dupin-fw build` and `check` pass `true`). |
-| `sourcemap` | `boolean` | `false` | Write an external sourcemap to `<outfile>.map`; the bundle then ends with a `//# debugId=...` comment. The CLI never sets it. |
+| `sourcemap` | `boolean` | `false` | Write an external sourcemap to `<outfile>.map`; the bundle then ends with a `//# sourceMappingURL=...` comment. The CLI never sets it. |
 
 ### Result
 
@@ -351,7 +352,7 @@ export const actions = adapter.actions
 export const views = adapter.views
 ```
 
-The export list is computed by importing your module in Bun and calling `createAdapter(definition)` once, so it contains exactly what the extension provides:
+The export list is computed by importing your module (in Node or Bun) and calling `createAdapter(definition)` once, so it contains exactly what the extension provides:
 
 | Definition includes | Named export |
 | --- | --- |
@@ -396,13 +397,13 @@ After bundling, `buildExtension` scans the output and fails the build if anythin
 | --- | --- | --- |
 | `node-builtin` | Import of any Node built-in (`fs`, `node:fs`, `fs/promises`, `path/posix`, etc.) in your code or a dependency. One diagnostic per module. Built-ins are caught by a resolver plugin, so the failure appears even when a dependency only `require`s them lazily. | Use Dupin host services via `sdk` instead of Node APIs. |
 | `unresolved-import` | Remaining non-`dupin` external import (for example a URL import such as `https://...`). | Bundle or remove the external import; only relative modules and `"dupin"` resolve at runtime. |
-| `build-failed` | Bundler syntax error, missing file, or unresolved package (`Could not resolve: "left-pad". Maybe you need to "bun install"?`). One diagnostic per log message, no hint. | Check the error message or run `bun install`. |
+| `build-failed` | Bundler syntax error, missing file, or unresolved package (`Could not resolve "left-pad"`). One diagnostic per log message, no hint. | Check the error message, or install the missing package with your package manager. |
 | `no-output` | Bundler produced no entry module. | Report as a bug. |
 | `invalid-extension` | `extension` module could not be imported or has no default-exported object. | Default-export the result of `defineExtension()`. |
 
 ### Determinism
 
-Building the same sources twice gives byte-identical output (a test compares the `bytes` of two builds). The temporary entry filename, which contains the process ID, is resolved away and does not appear in the bundle. The CLI always minifies, which also removes the `// path` comments an unminified bundle carries (relative to the project root). Diffs of a committed `dist/main.js` are therefore meaningful, and CI can confirm the committed bundle is current by rebuilding and running `git diff --exit-code dist`. Build with the same Bun version in CI as locally: different bundler versions may print different code.
+Building the same sources twice gives byte-identical output (a test compares the `bytes` of two builds). The temporary entry filename, which contains the process ID, is resolved away and does not appear in the bundle. The CLI always minifies, which also removes the `// path` comments an unminified bundle carries (relative to the project root). Diffs of a committed `dist/main.js` are therefore meaningful, and CI can confirm the committed bundle is current by rebuilding and running `git diff --exit-code dist`. Use the same esbuild version (pinned by your lockfile) in CI as locally: different bundler versions may print different code. Bundles built by older Bun-based releases of the framework differ byte for byte, so expect one diff when you upgrade.
 
 ### Size
 
@@ -440,7 +441,7 @@ A thrown error, a never-settling promise, an exhausted limit, or an invalid answ
 
 ## How this relates to `dupin ext build`
 
-Dupin's CLI includes `dupin ext build <dir>`, which bundles `source` with **Rolldown** (from the package's `node_modules/.bin/rolldown` or `PATH`; Dupin never downloads it) into `dupin.main`, using the same rules (one ES module, `dupin` external, Node built-ins fail). For `@dupin/framework` packages, use `dupin-fw build` (Bun) instead:
+Dupin's CLI includes `dupin ext build <dir>`, which bundles `source` with **Rolldown** (from the package's `node_modules/.bin/rolldown` or `PATH`; Dupin never downloads it) into `dupin.main`, using the same rules (one ES module, `dupin` external, Node built-ins fail). For `@dupin/framework` packages, use `dupin-fw build` (esbuild) instead:
 
 - `dupin-fw build` generates the adapter entry module with named exports; `dupin ext build` bundles `src/extension.ts` directly, leaving only a `default` export that Dupin cannot invoke.
 - `dupin-fw build` does not require Rolldown. Running `dupin ext build` on a framework package without Rolldown fails with "Rolldown is neither in the package's node_modules nor on PATH, and `source` needs bundling".
@@ -458,8 +459,8 @@ For the same reason (`dupin ext dev` bundles with Rolldown when `source` is set)
 
 ## Gotchas
 
-- **Never import runtime values from `'dupin'` in `src/extension.ts`.** The generated entry, `buildExtension`, and `bun test` import `src/extension.ts` in Bun, which has no `'dupin'` package: the build fails with `Cannot find package 'dupin'`. Use `import type { ... } from 'dupin'` for types and access host services via `sdk` (`sdk.storage`, `sdk.exec`, `sdk.DupinError`, `sdk.items.invalidate()`). Only a hand-written entry file imports `* as host from 'dupin'`.
-- **Top-level code in `extension.ts` runs in both Bun (at build time) and QuickJS (at runtime).** Avoid side effects and runtime-specific globals at module top level.
+- **Never import runtime values from `'dupin'` in `src/extension.ts`.** The generated entry, `buildExtension`, and your unit tests import `src/extension.ts` in Node (or Bun), which has no `'dupin'` package: the build fails with `Cannot find package 'dupin'`. Use `import type { ... } from 'dupin'` for types and access host services via `sdk` (`sdk.storage`, `sdk.exec`, `sdk.DupinError`, `sdk.items.invalidate()`). Only a hand-written entry file imports `* as host from 'dupin'`.
+- **Top-level code in `extension.ts` runs in both Node or Bun (at build time) and QuickJS (at runtime).** Avoid side effects and runtime-specific globals at module top level.
 - **`keyword` is measured in UTF-8 bytes, not characters.** Multi-byte characters count for 2–4 bytes each toward the 32-byte limit; a 12-letter Japanese keyword is 36 bytes and is rejected.
 - **A command extension needs `emptyQuery: true`** or its command list never shows.
 - **`dupin ext check` loads `dist/main.js`; it does not rebuild.** Build first, or run `dupin-fw check`, which builds and then validates.

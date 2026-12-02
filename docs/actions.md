@@ -261,7 +261,8 @@ A row can have at most 8 actions, including the implicit actions Dupin adds for 
 `createTestClient` runs the real adapter against a mock host and JSON round-trips payloads just like Dupin:
 
 ```ts
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
 import extension, { save } from '../src/extension.ts'
 
@@ -272,17 +273,16 @@ test('save validates and runs', async () => {
   await client.action(save, { text: 'hi' })
 
   // Raw: skips .with() to test runtime validation and page context
-  expect(await client.run('save', { text: 1 })).toMatchObject({
-    type: 'toast',
-    text: expect.stringContaining('must be string'),
-  })
-  expect(await client.run('save', null, { query: 'q', state: { id: 1 } })).toMatchObject({
+  const bad = await client.run('save', { text: 1 })
+  assert.partialDeepStrictEqual(bad, { type: 'toast' })
+  assert.match((bad as { text: string }).text, /must be string/)
+  assert.partialDeepStrictEqual(await client.run('save', null, { query: 'q', state: { id: 1 } }), {
     type: 'toast',
   })
 })
 ```
 
-`client.action(def, payload)` calls `def.with(payload)` and runs the resulting `data`; `client.run(name, data, { query?, state? })` skips `.with()`, which is how you test the run-time validation. Unlisted host services fail as `unavailable`; give the client `http`, `exec` or `storage` options as needed (see [Testing](testing.md)). Type-level behavior is checked with `// @ts-expect-error` under `bun run typecheck`.
+`client.action(def, payload)` calls `def.with(payload)` and runs the resulting `data`; `client.run(name, data, { query?, state? })` skips `.with()`, which is how you test the run-time validation. Unlisted host services fail as `unavailable`; give the client `http`, `exec` or `storage` options as needed (see [Testing](testing.md)). Type-level behavior is checked with `// @ts-expect-error` under your `typecheck` script.
 
 ## Dupin runtime constraints that matter
 

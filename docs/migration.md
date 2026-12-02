@@ -76,7 +76,7 @@ In the original, `package.json` points `dupin.main` at the source (`main.ts`, wh
  }
 ```
 
-Everything else in the manifest is copied verbatim: the diff of the migrated `port`, `proc` and `window-management` manifests against the originals is exactly `main`, `source` and `type`. The framework does not generate capabilities; they stay declared by hand (see [Manifest and Build](manifest-and-build.md#capabilities)). Copy `tsconfig.json` and `dupin.d.ts` from a `dupin-fw create` scaffold, move your code to `src/extension.ts`, and run `bun install`.
+Everything else in the manifest is copied verbatim: the diff of the migrated `port`, `proc` and `window-management` manifests against the originals is exactly `main`, `source` and `type`. The framework does not generate capabilities; they stay declared by hand (see [Manifest and Build](manifest-and-build.md#capabilities)). Copy `tsconfig.json` and `dupin.d.ts` from a `dupin-fw create` scaffold, move your code to `src/extension.ts`, and run your package manager's install.
 
 If the original is a plain `search` extension, the whole port can be this small. The upstream `word-count-js` is:
 
@@ -335,7 +335,7 @@ ok fixtures/open.json
 
 The migrated `port`, `proc`, `window-management`, and `notes` fixtures are byte-identical to the originals' (`diff -r` is empty). Never run `--update` during a migration: it rewrites the expectations to whatever the port produces and hides a regression. A failing step names the path and both values (`rows[0].actions[3].run.data: expected {...}, got {...}`), which is usually the quickest way to spot a changed payload.
 
-`bun run test:contract` in the framework repository repeats this for all eight ports. Alongside, write `createTestClient` unit tests for the logic (the originals could only be exercised through fixtures); see [Testing](testing.md).
+`bun run test:contract` in the framework repository (which needs Bun) repeats this for all eight ports. Alongside, write `createTestClient` unit tests for the logic (the originals could only be exercised through fixtures); see [Testing](testing.md).
 
 ## Pitfalls found while migrating
 
@@ -345,7 +345,7 @@ The migrated `port`, `proc`, `window-management`, and `notes` fixtures are byte-
 - **Schemas have no `null` and no objects.** A field that was `string | null` (`proc`'s `folder`) becomes an optional string that you omit when absent: `...(folder && { folder })`. Compound state must be flattened or serialized.
 - **Framework errors versus thrown errors.** A `FrameworkError` (bad payload, unknown command, a `UNSUPPORTED_API` from a missing host) is turned into an error row (search, views) or a toast (actions). Any other thrown error propagates, and Dupin shows "*Name* failed". If the original returned a friendly toast for an expected failure, keep returning it; do not turn it into a `throw`. The `proc` port keeps the original's thrown `Error` (`<profile> exited <code>`) for a failed `ps` listing.
 - **Consent is not an error to throw.** The original `window-management` catches `needs-consent` and returns nothing, so Dupin can show its own question. Keep that: `if (error instanceof sdk.DupinError && error.code === 'needs-consent') return`.
-- **No value imports from `'dupin'`.** `import { windows, DupinError } from 'dupin'` in `extension.ts` breaks the build (Bun has no such package). Type imports are fine; services come through `sdk`.
+- **No value imports from `'dupin'`.** `import { windows, DupinError } from 'dupin'` in `extension.ts` breaks the build (the runtime that loads `src/extension.ts` has no such package). Type imports are fine; services come through `sdk`.
 - **Module state does not persist.** Neither the original nor the port may keep a cache in a module variable across calls; each call runs in a fresh engine. Use `state`, `cursor`, or `storage`.
 - **`TextEncoder` does not exist in Dupin.** The framework counts UTF-8 bytes by hand, and your helpers must too (the `change-case` port carries its own `utf8Length`).
 - **`query` is trimmed.** If your original distinguished `' '` from `''`, use `rawQuery`.

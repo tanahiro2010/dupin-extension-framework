@@ -289,7 +289,8 @@ export default defineExtension({
 Use the same test client as for an extension: wrap the plugin in a minimal `defineExtension` and call the handlers with `createTestClient`:
 
 ```ts
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { defineExtension, row } from '@dupin/framework'
 import { createTestClient } from '@dupin/framework/testing'
 
@@ -303,8 +304,8 @@ test('stamp plugin', async () => {
       },
     }),
   )
-  expect((await client.search('x'))[0]?.title).toBe('s-x')
-  expect(await client.run('ping', null)).toEqual({ type: 'toast', text: 'pong' })
+  assert.equal((await client.search('x'))[0]?.title, 's-x')
+  assert.deepEqual(await client.run('ping', null), { type: 'toast', text: 'pong' })
 })
 ```
 
