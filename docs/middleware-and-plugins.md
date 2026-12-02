@@ -1,6 +1,6 @@
-# Middleware and plugins
+# Middleware and Plugins
 
-**Middleware** is a function that wraps every handler the framework generates: it runs before the handler, decides whether the handler runs at all, and can inspect or replace what it returns. A **plugin** bundles reusable behaviour: middleware, extra actions, and extra fields merged into the arguments your handlers receive. Both are optional fields of [`defineExtension`](api.md), and both run entirely inside the adapter, so they add nothing to extensions that do not use them.
+**Middleware** wraps framework-managed handlers in an onion-style pipeline: it runs before a handler, can short-circuit execution, and can inspect or replace the return value. A **plugin** packages reusable middleware, actions, and handler context fields into a single object. Both are optional on [`defineExtension`](api.md) and add no overhead when unused.
 
 [[toc]]
 
@@ -11,48 +11,48 @@
 ```ts
 import { defineExtension, defineMiddleware, row } from '@dupin/framework'
 
-const blockEmpty = defineMiddleware((ctx, next) =>
+const blockWord = defineMiddleware((ctx, next) =>
   ctx.kind === 'search' && ctx.query === 'blocked' ? [row({ title: 'Blocked' })] : next(),
 )
 
 export default defineExtension({
   name: 'demo',
-  middleware: [blockEmpty],
+  middleware: [blockWord],
   search: ({ query }) => [row({ title: query })],
 })
 ```
 
-`middleware` is an ordered array. `defineMiddleware(fn)` returns `fn` unchanged; it exists only for type inference.
+`middleware` is an ordered array. `defineMiddleware(fn)` returns `fn` unchanged and exists only for type inference of `ctx` and `next`.
 
 ### Reference
 
-A middleware has the type `(ctx: MiddlewareContext, next: () => Promise<unknown>) => unknown`.
+A middleware function has the signature `(ctx: MiddlewareContext, next: () => Promise<unknown>) => unknown`:
 
-| `ctx` field | Type | Meaning |
+| `ctx` field | Type | Description |
 | --- | --- | --- |
-| `kind` | `'search' \| 'action' \| 'view' \| 'items'` | Which kind of handler is being wrapped |
-| `name` | `string` | See the table below |
-| `query` | `string` | See the table below |
-| `prefs` | `Preferences` | The **raw** preferences Dupin passed to the call (not parsed). Use `definePreferences(...).parse(ctx.prefs)` if you need types |
-| `sdk` | `DupinSDK` | The host module given to `createAdapter` (`import * as host from 'dupin'`) |
-| `vars` | `Record<string, unknown>` | Scratch space shared by the middleware of **one call**. A fresh `{}` is made for every call |
+| `kind` | `'search' \| 'action' \| 'view' \| 'items'` | Kind of handler being executed. |
+| `name` | `string` | Handler identifier (see table below). |
+| `query` | `string` | Current query string (see table below). |
+| `prefs` | `Preferences` | The raw preferences Dupin passed to the call (not parsed). Use `definePreferences(...).parse(ctx.prefs)` if you need types. |
+| `sdk` | `DupinSDK` | The host module passed to `createAdapter` (`import * as host from 'dupin'`). |
+| `vars` | `Record<string, unknown>` | Scratch space shared by the middleware of one call. A fresh `{}` is made for every call. |
 
-What `kind`, `name` and `query` are for each wrapped handler:
+Values of `kind`, `name`, and `query` by handler:
 
 | Handler | `kind` | `name` | `query` |
 | --- | --- | --- | --- |
-| Extension-level `search` | `search` | `'search'` | the trimmed query |
-| A command's `search` | `search` | the command path joined with spaces, such as `'git status'` | the trimmed query |
-| A command's `suggest` | `search` | the command path joined with spaces | the trimmed query |
-| An action (including plugin actions and a form's `<name>_submit` action) | `action` | the action's `run` name | `ctx.query` of the action call, as Dupin gave it |
-| A view or form page | `view` | the view or form name | `ctx.query` of the view call |
-| The catalog loader | `items` | `'items'` | `''` (the catalog never sees a query) |
+| Free-text `search` | `'search'` | `'search'` | Trimmed query |
+| Command `search` | `'search'` | Command path joined with spaces (for example `'git status'`) | Trimmed query |
+| Command `suggest` | `'search'` | Command path joined with spaces | Trimmed query |
+| Action (extension, plugin, or form `<name>_submit`) | `'action'` | Action's `run` name | `ctx.query` of the action call, as Dupin gave it |
+| View or form render | `'view'` | View or form `name` | `ctx.query` of the view call |
+| Catalog loader | `'items'` | `'items'` | `''` (the catalog never sees a query) |
 
-`next()` runs the rest of the chain and then the handler, and resolves to the handler's result. The result is typed `unknown`: a search handler returns rows, an action returns an effect or nothing, a view returns a `View`, and the catalog returns an `ItemsResult`. Narrow on `ctx.kind` before touching it, and when you replace a result, return the shape that kind expects.
+`next()` executes the remaining middleware and the handler, resolving to the handler's result, typed `unknown`: a search handler returns rows, an action returns an effect or nothing, a view returns a `View`, and the catalog returns an `ItemsResult`. Narrow on `ctx.kind` before inspecting or replacing the result, and when you replace it, return the shape that kind expects.
 
 ### Onion order
 
-Middleware runs in array order on the way in and in reverse on the way out. From the integration tests:
+Middleware runs in array order on the way in and reverse order on the way out (from the integration tests):
 
 ```ts
 const mw = (name: string) =>
@@ -62,14 +62,15 @@ const mw = (name: string) =>
     log.push(`<${name}`)
     return out
   })
+
 // middleware: [mw('a'), mw('b')]  ->  ['>a:search', '>b:search', '<b', '<a']
 ```
 
-Plugin middleware always comes before the extension's own `middleware` (see [Ordering](#ordering-conflicts-and-duplicates)).
+Plugin middleware always runs before the extension's `middleware` array (see [Ordering, conflicts and duplicates](#ordering-conflicts-and-duplicates)).
 
 ### Short-circuiting
 
-A middleware that does not call `next()` stops the chain: inner middleware and the handler never run, and whatever it returns is the result. Return the right shape for the kind: rows for `search` and `view`, an effect such as `toast('...')` for `action`, items for `items`.
+A middleware that does not call `next()` stops the chain: inner middleware and the handler never run, and whatever it returns is the result. Return the shape expected for `ctx.kind` (rows for `search`/`view`, an `ActionEffect` or `void` for `action`, or an `ItemsResult` for `items`):
 
 ```ts
 const readOnly = defineMiddleware((ctx, next) =>
@@ -77,37 +78,34 @@ const readOnly = defineMiddleware((ctx, next) =>
 )
 ```
 
-Calling `next()` twice in one middleware throws a plain `Error('next() called more than once')`. It is not a `FrameworkError`, so it is not turned into a toast or a row; it propagates to Dupin as a failure.
+Calling `next()` more than once in the same middleware throws `Error('next() called more than once')`. It is not a `FrameworkError`, so it is not turned into a toast or a row; it propagates to Dupin as a failure.
 
 ### What is wrapped, and what is not
 
-Read from `src/adapter/index.ts`:
-
 | Wrapped | Not wrapped |
 | --- | --- |
-| The extension-level `search` handler (free text, and the hybrid fallback) | The command listing rows (empty query, partial command, unknown command, invalid arguments, the "missing argument" hint row, a sub-command list) |
-| Every command `search` | `native` exports (`native.items`, `native.actions`, `native.views`, `events`, `filters`) |
-| Every command `suggest` | Plugin `context()` and `setup()` calls |
-| Every action: your actions, plugin actions, and form submit actions | |
-| Every view and form page | |
-| The catalog loader | |
+| Free-text `search` (including hybrid fallback) | Built-in command list rows (empty query, partial command, unknown command, invalid argument errors, default missing-argument hint, subcommand listings) |
+| Command `search` and `suggest` | `native` exports (`native.items`, `native.actions`, `native.views`, `events`, `filters`) |
+| Extension actions, plugin actions, and form submit actions | Plugin `setup()` and `context()` calls |
+| Views and form renders | |
+| Catalog loader (`defineCatalog`) | |
 
-Because the command listing rows are built before any handler runs, a "block everything" middleware does not hide them. If you must gate commands, check in the handler or filter in `search`.
+Because built-in command list rows are generated before any handler runs, a "block everything" middleware does not hide them, and middleware cannot intercept them. If you must gate commands, check in the handler or filter in `search`.
 
 A fresh `vars` object is created per wrapped call; nothing is shared between calls, between handlers of one search (command search and the free-text fallback never both run for one keystroke), or across Dupin invocations. Each call starts a fresh engine, so module-level variables in your middleware do not survive either.
 
-When no middleware is registered the adapter calls the handler directly (`Promise.resolve().then(run)`), so there is no overhead.
+When no middleware is registered, the adapter calls the handler directly (`Promise.resolve().then(run)`), so there is no overhead.
 
 ### Error behaviour
 
 Middleware sits inside the adapter's error translation. A `FrameworkError` thrown by a middleware or by the handler is translated by the wrapper outside the chain:
 
-| Kind | A thrown `FrameworkError` becomes |
+| `kind` | Thrown `FrameworkError` becomes |
 | --- | --- |
-| `search` (free text and commands) | One error row: title is the message without its `[CODE]` prefix, clipped to 500 UTF-8 bytes; subtitle is `details.hint` when set |
-| `view` | The same error row |
-| `action` | A toast with the message, clipped to 500 UTF-8 bytes |
-| `items` | Nothing: the error propagates to Dupin |
+| `'search'` | Single error row: title is the message without its `[CODE]` prefix, clipped to 500 UTF-8 bytes; subtitle is `details.hint` when set |
+| `'view'` | Single error row |
+| `'action'` | Toast message (clipped to 500 UTF-8 bytes) |
+| `'items'` | Nothing: the error propagates to Dupin |
 
 Any other error (a `TypeError`, a `DupinError` from the host, the `next() called more than once` error) is rethrown and reaches Dupin. A middleware can catch errors from `next()` to translate them:
 
@@ -128,13 +126,13 @@ const friendlyErrors = defineMiddleware(async (ctx, next) => {
 })
 ```
 
-The framework error codes are `COMMAND_NOT_FOUND`, `INVALID_ARGUMENT`, `MISSING_ARGUMENT`, `DUPLICATE_ACTION`, `INVALID_PAYLOAD`, `PERMISSION_DENIED`, `EXECUTION_FAILED` and `UNSUPPORTED_API`. `PERMISSION_DENIED` and `EXECUTION_FAILED` are not raised by the framework itself; they are there for you to use from middleware and handlers.
+The framework error codes are `COMMAND_NOT_FOUND`, `INVALID_ARGUMENT`, `MISSING_ARGUMENT`, `DUPLICATE_ACTION`, `INVALID_PAYLOAD`, `PERMISSION_DENIED`, `EXECUTION_FAILED`, and `UNSUPPORTED_API`. `PERMISSION_DENIED` and `EXECUTION_FAILED` are never thrown by the framework itself; they are reserved for your middleware and handlers.
 
 ### Examples
 
 #### Timing without `console`
 
-The runtime has no `console` and no timers, so there is nowhere to log to. `Date.now()` works. Record timings where Dupin lets you keep data, in the package's own storage (needs the `storage` capability), and never let the recording break the call:
+The runtime has no `console` and no timers, so there is nowhere to log to, but `Date.now()` works. Record timings where Dupin lets you keep data, in the package's own storage (needs the `storage` capability), and never let the recording break the call:
 
 ```ts
 const timing = defineMiddleware(async (ctx, next) => {
@@ -153,7 +151,7 @@ const timing = defineMiddleware(async (ctx, next) => {
 })
 ```
 
-Keep in mind that a `search` call has a 2 second budget in total, and everything your middleware awaits counts against it.
+A `search` call has a 2 second budget in total, and everything your middleware awaits counts against it.
 
 #### Caching search rows in typed storage
 
@@ -176,7 +174,7 @@ const cached = defineMiddleware(async (ctx, next) => {
 })
 ```
 
-This is only a sketch of the pattern: typed storage scans the record store for each `get`, entries are never evicted by this code, and each record is limited to 1 MiB, so cache sparingly or use `retentionDays` in the manifest to age records out. Only cache what is JSON-safe.
+This is only a sketch of the pattern: `defineStorage` scans the record store on each `get()`, this code never evicts entries, and each record is limited to 1 MiB, so cache sparingly or use `retentionDays` in the manifest to age records out. Only cache what is JSON-safe.
 
 #### Availability and permission checks
 
@@ -189,7 +187,9 @@ const needsStorage = defineMiddleware(async (ctx, next) => {
     await ctx.sdk.storage.usage()
   } catch (error) {
     if (error instanceof ctx.sdk.DupinError && (error.code === 'disabled' || error.code === 'needs-consent')) {
-      throw new FrameworkError('PERMISSION_DENIED', 'Storage is not allowed yet', { hint: 'Allow it in the panel' })
+      throw new FrameworkError('PERMISSION_DENIED', 'Storage is not allowed yet', {
+        hint: 'Allow it in the panel',
+      })
     }
     throw error
   }
@@ -201,17 +201,19 @@ For a preference-based gate, use `ctx.prefs` as in the read-only example above.
 
 ### Runtime constraints
 
+The canonical list is in [Concepts](concepts.md#dupin-runtime-constraints-at-a-glance). Specific to middleware:
+
 - Fresh engine per call: no module state, so `vars` is the only per-call sharing and anything else must go through storage.
-- No `TextEncoder`, timers, `console` or `Intl` in the middleware or anything it imports.
-- Action data is limited to 4 KiB, page state to 16 KiB, titles to 512 bytes; middleware that rewrites results must respect the same limits.
+- No `TextEncoder`, timers, `console`, or `Intl` in the middleware or anything it imports.
+- Middleware that rewrites results must respect the same limits (action data 4 KiB, page state 16 KiB, titles 512 bytes).
 - A `search` call has a 2 second budget; slow middleware makes every keystroke slow.
 
 ## Plugins
 
-A plugin is a plain object created with `definePlugin`:
+Create reusable plugins with `definePlugin`:
 
 ```ts
-import { definePlugin, defineAction, toast } from '@dupin/framework'
+import { defineAction, definePlugin, toast } from '@dupin/framework'
 
 const stamp = definePlugin({
   name: 'stamp',
@@ -222,34 +224,34 @@ const stamp = definePlugin({
 })
 ```
 
-| Field | Type | Meaning |
+| Field | Type | Description |
 | --- | --- | --- |
-| `name` | `string` | Identifies the plugin. Not used by the runtime beyond identification |
-| `setup(app)` | `(app: PluginApp) => void`, optional | Called once, when `createAdapter` builds the adapter |
-| `context(base)` | `(base: PluginBase) => E`, optional | Returns extra fields merged into the handler arguments of every call |
+| `name` | `string` | Identifies the plugin. Not used by the runtime beyond identification. |
+| `setup(app)` | `(app: PluginApp) => void` (optional) | Called once when `createAdapter` initializes the extension. |
+| `context(base)` | `(base: PluginBase) => E` (optional) | Returns extra properties merged into handler arguments on every call. |
 
-`PluginApp` has two methods:
+`PluginApp` methods:
 
-| Method | Meaning |
+| Method | Description |
 | --- | --- |
-| `use(middleware)` | Adds middleware, in call order |
-| `addAction(action)` | Registers an action as if the extension listed it in `actions` |
+| `use(middleware)` | Adds middleware, in call order. |
+| `addAction(action)` | Registers an action as if the extension listed it in `actions`. |
 
-`PluginBase`, the argument of `context`, is `{ query: string; prefs: Preferences; sdk: DupinSDK }`, where `prefs` is raw. Register plugins with `plugins: [stamp]` in `defineExtension`.
+`PluginBase` is `{ query: string; prefs: Preferences; sdk: DupinSDK }` (with raw `prefs`). Register plugins via `plugins: [stamp]` on `defineExtension`.
 
 ### How plugin context reaches handlers
 
-`context(base)` is called on every call, and its return values are merged into the arguments in plugin order (`Object.assign`, so a later plugin wins on a shared key):
+`context(base)` runs on every call and its return values are merged in plugin order (`Object.assign`, so later plugins win on overlapping keys):
 
-| Handler | Receives the plugin fields | Typed |
+| Handler | Receives plugin fields at runtime | Reflected in TypeScript types |
 | --- | --- | --- |
-| Extension-level `search` | yes | **yes**, inferred from the `plugins` tuple |
-| Command `search` / `suggest` | yes | no |
-| Action `run` | yes | no |
-| View `render` and form `submit` | yes | no |
-| Catalog loader | no | n/a |
+| Free-text `search` | Yes | Yes (inferred from the `plugins` tuple) |
+| Command `search` / `suggest` | Yes | No |
+| Action `run` | Yes | No |
+| View `render` and form `submit` | Yes | No |
+| Catalog loader | No | N/A |
 
-Only the extension-level `search` sees the plugin's fields in its types. For the others the fields exist at runtime but are not in the argument type, so assert them yourself, the way the tests do:
+For handlers other than free-text `search`, assert the extra fields explicitly:
 
 ```ts
 const act = defineAction({
@@ -259,16 +261,16 @@ const act = defineAction({
 })
 ```
 
-The `base` a plugin sees depends on the handler: for search it is the trimmed query and raw preferences; for actions and views it is `ctx.query` and `ctx.preferences` as Dupin gave them. The catalog does not get plugin fields.
+Only free-text `search` sees the plugin fields in its types; for the others the fields exist at runtime but not in the argument type. The `base` a plugin sees depends on the handler: for search it is the trimmed query and raw preferences; for actions and views it is `ctx.query` and `ctx.preferences` as Dupin gave them. The catalog gets no plugin fields.
 
-Type inference needs the plugins in a tuple on the extension (`defineExtension` uses a `const` generic); a plugin with no `context` contributes nothing.
+Type inference needs the plugins in a tuple on the extension (`defineExtension` uses a `const` generic); a plugin with no `context` contributes nothing. In free-text `search`, plugin context fields are inferred automatically:
 
 ```ts
 export default defineExtension({
-  name: 't',
+  name: 'demo',
   plugins: [stamp],
   search({ stamp }) {
-    const s: string = stamp   // typed
+    const s: string = stamp
     return [row({ title: s })]
   },
 })
@@ -276,24 +278,25 @@ export default defineExtension({
 
 ### Ordering, conflicts and duplicates
 
-- **Middleware order.** `setup` runs for each plugin in array order, and the middleware each registers with `use` is queued in that order. The extension's own `middleware` array is appended after all plugin middleware, so plugins are the outermost layers.
-- **Actions.** Registered in the order: the extension's `actions`, then plugin actions, then form submit actions. Two with the same `run` name make `createAdapter` throw `FrameworkError('DUPLICATE_ACTION', 'action "x" is registered twice')`. Views and forms share one namespace and throw `DUPLICATE_ACTION` too.
-- **Context fields.** Plugin fields are spread **before** the framework's own fields, so a plugin can never replace `query`, `rawQuery`, `prefs`, `storage` or `sdk` in `search`, `values`, `path`, `prefs` or `sdk` in command handlers, or `input`, `ctx`, `sdk` and `prefs` in actions and views; the framework's value wins. Pick distinctive names so your field is not silently shadowed.
-- **Errors in `context()`.** It runs outside the middleware chain. A `FrameworkError` it throws is translated like any other (row for search and views, toast for actions), but middleware does not see it.
-- **No host.** If you built the adapter without `{ host }`, `base.sdk` is a proxy that throws `UNSUPPORTED_API` on any property access. Read from it lazily.
+- **Middleware order:** `setup` runs for each plugin in array order, and the middleware each registers with `use` is queued in that order. The extension's own `middleware` array is appended after all plugin middleware, so plugins are the outermost layers.
+- **Action names:** Actions are registered from `extension.actions`, then plugin actions, then form `<name>_submit` actions. Two actions with the same `run` name make `createAdapter` throw `FrameworkError('DUPLICATE_ACTION', 'action "x" is registered twice')`. Views and forms share one namespace and throw `DUPLICATE_ACTION` too.
+- **Context field precedence:** Plugin fields are spread **before** framework fields, so a plugin can never replace `query`, `rawQuery`, `limit`, `prefs`, `storage`, or `sdk` in `search`; `values`, `path`, `prefs`, or `sdk` in command handlers; or `input`, `ctx`, `sdk`, or `prefs` in actions and views. The framework's value wins and the plugin's is silently shadowed, so choose distinct property names.
+- **Errors in `context()`:** `context()` runs outside the middleware chain. A `FrameworkError` thrown inside `context()` is still converted to a row or toast by the adapter, but middleware will not see it.
+- **Missing host:** Without `{ host }` in `createAdapter`, accessing any property on `base.sdk` throws `UNSUPPORTED_API`. Read `base.sdk` lazily when needed.
 
 ### Testing a plugin
 
-Use the same test client as for an extension: build a small extension around the plugin and call the handlers.
+Use the same test client as for an extension: wrap the plugin in a minimal `defineExtension` and call the handlers with `createTestClient`:
 
 ```ts
-import { createTestClient } from '@dupin/framework/testing'
+import { expect, test } from 'bun:test'
 import { defineExtension, row } from '@dupin/framework'
+import { createTestClient } from '@dupin/framework/testing'
 
 test('stamp plugin', async () => {
   const client = createTestClient(
     defineExtension({
-      name: 't',
+      name: 'demo',
       plugins: [stamp],
       search({ stamp }) {
         return [row({ title: stamp })]
@@ -309,19 +312,19 @@ test('stamp plugin', async () => {
 
 ## Gotchas
 
-- Middleware results are `unknown`. A short-circuit that returns the wrong shape for its `kind` fails inside Dupin, not at compile time.
-- The catalog is wrapped with `kind: 'items'` and `query: ''`, but plugin context is not merged into it.
-- Command listing rows (partial, unknown, invalid) bypass middleware.
-- `ctx.prefs` and `base.prefs` are raw.
-- A thrown `FrameworkError` from the catalog is not translated.
-- A plugin field with the same name as a framework field is shadowed by the framework's value.
-- The same action `run` name in an extension and a plugin throws `DUPLICATE_ACTION` at startup.
-- No `console`: record diagnostics in storage or return them in the result.
+- **Untyped middleware return values:** Middleware results are `unknown`. A short-circuit that returns the wrong shape for its `kind` fails inside Dupin, not at compile time.
+- **2-second search budget:** Every `await` inside middleware counts against the `search` timeout. See [Concepts](concepts.md#dupin-runtime-constraints-at-a-glance) for general QuickJS constraints.
+- **Catalog behavior:** Catalog loaders are wrapped by middleware (`kind: 'items'`, `query: ''`), do not receive plugin context fields, and do not translate `FrameworkError`.
+- **Command listing bypass:** Built-in command list and parse-error rows bypass middleware.
+- **Raw `prefs`:** Both `ctx.prefs` and `base.prefs` are raw Dupin preferences.
+- **Shadowed plugin fields:** A plugin field with the same name as a framework field is shadowed by the framework's value.
+- **Duplicate action names:** The same action `run` name in an extension and a plugin throws `DUPLICATE_ACTION` at startup.
+- **No `console`:** Record diagnostics in storage or return them in the result.
 
 ## See also
 
-- [Preferences, storage and catalog](preferences-storage-catalog.md)
+- [Preferences, Storage, and Catalog](preferences-storage-catalog.md)
 - [Actions](actions.md)
 - [Testing](testing.md)
-- [API overview](api.md)
-- [Design](design.md)
+- [API Reference](api.md)
+- [Design Notes](design.md)
