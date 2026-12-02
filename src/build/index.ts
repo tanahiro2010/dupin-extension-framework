@@ -1,4 +1,5 @@
 import { builtinModules } from 'node:module'
+import { build as esbuild, type BuildFailure, type Message } from 'esbuild'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { createAdapter } from '../adapter/index.ts'
@@ -72,10 +73,13 @@ ${names.map((n) => `export const ${n} = adapter.${n}`).join('\n')}
 `
 }
 
+const describe = (m: Message) => `${m.text}${m.location ? ` (${m.location.file}:${m.location.line})` : ''}`
+
 async function bundle(options: BuildOptions, entryPath: string): Promise<BuildResult> {
   const diagnostics: Diagnostic[] = []
   const fail = (code: string, message: string, hint?: string) =>
     diagnostics.push({ severity: 'error', code, message, ...(hint && { hint }) })
+  const failed = (): BuildResult => ({ ok: false, outfile: options.outfile, bytes: 0, exports: [], diagnostics })
 
   const found = new Set<string>()
   const reportBuiltins = () => {
@@ -83,7 +87,7 @@ async function bundle(options: BuildOptions, entryPath: string): Promise<BuildRe
       fail('node-builtin', `the bundle imports Node built-in "${path}"`, 'Dupin extensions have no Node APIs; use the host services')
     }
   }
-  const result = await Bun.build({
+  const result = await esbuild({
     plugins: [
       {
         name: 'dupin:no-node-builtins',
@@ -97,34 +101,37 @@ async function bundle(options: BuildOptions, entryPath: string): Promise<BuildRe
         },
       },
     ],
-    entrypoints: [entryPath],
-    target: 'browser',
+    entryPoints: [entryPath],
+    outfile: options.outfile,
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: 'browser',
     format: 'esm',
+    charset: 'utf8',
+    legalComments: 'none',
     external: ['dupin'],
-    splitting: false,
     minify: options.minify ?? false,
-    sourcemap: options.sourcemap ? 'external' : 'none',
+    sourcemap: options.sourcemap ? 'external' : false,
+    logLevel: 'silent',
   }).catch((error: unknown) => {
-    const logs = error instanceof AggregateError ? error.errors.map(String) : [String(error)]
-    if (!found.size) for (const log of logs) fail('build-failed', log)
+    const errors = (error as Partial<BuildFailure>).errors
+    if (!found.size) for (const log of errors?.map(describe) ?? [String(error)]) fail('build-failed', log)
     return undefined
   })
   if (found.size) {
     reportBuiltins()
-    return { ok: false, outfile: options.outfile, bytes: 0, exports: [], diagnostics }
+    return failed()
   }
-  if (!result || !result.success) {
-    for (const log of result?.logs ?? []) fail('build-failed', String(log.message))
-    return { ok: false, outfile: options.outfile, bytes: 0, exports: [], diagnostics }
-  }
-  const output = result.outputs.find((o) => o.kind === 'entry-point')
-  if (!output) {
+  if (!result) return failed()
+  const output = result.outputFiles.find((f) => !f.path.endsWith('.map'))
+  const meta = result.metafile.outputs[Object.keys(result.metafile.outputs).find((k) => !k.endsWith('.map')) ?? '']
+  if (!output || !meta) {
     fail('no-output', 'the bundler produced no entry module')
-    return { ok: false, outfile: options.outfile, bytes: 0, exports: [], diagnostics }
+    return failed()
   }
-  const code = await output.text()
-  const scan = new Bun.Transpiler({ loader: 'js' }).scan(code)
-  for (const { path } of scan.imports) {
+  const code = output.text
+  for (const { path } of meta.imports) {
     if (path === 'dupin') continue
     if (isNodeBuiltin(path)) fail('node-builtin', `the bundle imports Node built-in "${path}"`, 'Dupin extensions have no Node APIs; use the host services')
     else fail('unresolved-import', `the bundle still imports "${path}"`, 'only relative modules and "dupin" resolve at runtime')
@@ -133,9 +140,9 @@ async function bundle(options: BuildOptions, entryPath: string): Promise<BuildRe
   if (ok) {
     await mkdir(dirname(options.outfile), { recursive: true })
     await writeFile(options.outfile, code)
-    for (const extra of result.outputs.filter((o) => o.kind === 'sourcemap')) {
-      await writeFile(`${options.outfile}.map`, await extra.text())
+    for (const extra of result.outputFiles.filter((f) => f.path.endsWith('.map'))) {
+      await writeFile(`${options.outfile}.map`, extra.text)
     }
   }
-  return { ok, outfile: options.outfile, bytes: new TextEncoder().encode(code).length, exports: scan.exports, diagnostics }
+  return { ok, outfile: options.outfile, bytes: Buffer.byteLength(code), exports: meta.exports, diagnostics }
 }

@@ -1,22 +1,24 @@
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
 import extension from '../src/extension.ts'
 
 test('create, find, view and delete a memo', async () => {
   const client = createTestClient(extension)
-  expect(await client.search('')).toHaveLength(1)
+  assert.equal((await client.search('')).length, 1)
 
   const form = await client.view({ name: 'new_memo' } as never)
-  expect(form).toMatchObject({ type: 'form', submit: 'new_memo_submit' })
-  expect(await client.run('new_memo_submit', { title: 'Tea', body: 'Green tea\nsecond line' })).toEqual({ type: 'pop', toast: 'Saved' })
-  expect(await client.run('new_memo_submit', { title: '', body: '' })).toMatchObject({ type: 'fieldErrors' })
+  assert.partialDeepStrictEqual(form, { type: 'form', submit: 'new_memo_submit' })
+  assert.deepEqual(await client.run('new_memo_submit', { title: 'Tea', body: 'Green tea\nsecond line' }), { type: 'pop', toast: 'Saved' })
+  assert.equal(((await client.run('new_memo_submit', { title: '', body: '' })) as { type: string }).type, 'fieldErrors')
 
   const rows = await client.search('green')
-  expect(rows.map((r) => r.title)).toEqual(['New memo', 'Tea'])
+  assert.deepEqual(rows.map((r) => r.title), ['New memo', 'Tea'])
   const [open, del] = rows[1]!.actions!
   const id = (open as unknown as { push: { state: { id: string } } }).push.state.id
-  expect(await client.view({ name: 'show' } as never, { id })).toMatchObject({ type: 'detail', title: 'Tea' })
-  expect((del as { confirm?: string }).confirm).toBe('Delete this memo?')
-  expect(await client.run('remove', { id })).toEqual({ type: 'refresh', toast: 'Deleted' })
-  expect(await client.search('green')).toHaveLength(1)
+  const view = (await client.view({ name: 'show' } as never, { id })) as { type: string; title: string }
+  assert.deepEqual([view.type, view.title], ['detail', 'Tea'])
+  assert.equal((del as { confirm?: string }).confirm, 'Delete this memo?')
+  assert.deepEqual(await client.run('remove', { id }), { type: 'refresh', toast: 'Deleted' })
+  assert.equal((await client.search('green')).length, 1)
 })

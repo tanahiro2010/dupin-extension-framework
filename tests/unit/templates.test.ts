@@ -33,3 +33,28 @@ test('an unknown template fails without writing anything', async () => {
   expect(await main(['create', dir, '--template', 'nope'])).toBe(1)
   expect(existsSync(dir)).toBe(false)
 })
+
+test('create writes the config each package manager needs', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'dfw-pm-'))
+  const yarn = join(base, 'yarn-ext')
+  const pnpm = join(base, 'pnpm-ext')
+  const npm = join(base, 'npm-ext')
+  expect(await main(['create', yarn, '--pm', 'yarn'])).toBe(0)
+  expect(await main(['create', pnpm, '--pm', 'pnpm'])).toBe(0)
+  expect(await main(['create', npm, '--pm', 'npm'])).toBe(0)
+  expect(await readFile(join(yarn, '.yarnrc.yml'), 'utf8')).toContain('nodeLinker: node-modules')
+  expect(await readFile(join(pnpm, 'pnpm-workspace.yaml'), 'utf8')).toContain('esbuild')
+  expect(existsSync(join(npm, '.yarnrc.yml')) || existsSync(join(npm, 'pnpm-workspace.yaml'))).toBe(false)
+  const pkg = JSON.parse(await readFile(join(npm, 'package.json'), 'utf8'))
+  expect(pkg.scripts.test).toContain('node --test')
+  expect(pkg.devDependencies['@types/node']).toBeDefined()
+})
+
+test('create rejects an unknown package manager and honours --framework', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'dfw-pm-'))
+  expect(await main(['create', join(base, 'a'), '--pm', 'deno'])).toBe(1)
+  expect(existsSync(join(base, 'a'))).toBe(false)
+  expect(await main(['create', join(base, 'b'), '--framework', 'file:/x/y.tgz'])).toBe(0)
+  const pkg = JSON.parse(await readFile(join(base, 'b/package.json'), 'utf8'))
+  expect(pkg.dependencies['@dupin/framework']).toBe('file:/x/y.tgz')
+})

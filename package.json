@@ -5,20 +5,37 @@
   "type": "module",
   "license": "MIT",
   "files": [
-    "src",
+    "dist",
     "templates",
     "vendor/dupin.d.ts",
     "README.md",
     "LICENSE"
   ],
   "exports": {
-    ".": "./src/index.ts",
-    "./testing": "./src/testing/index.ts",
-    "./build": "./src/build/index.ts",
-    "./manifest": "./src/manifest/index.ts",
-    "./cli": "./src/cli/main.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./build": {
+      "types": "./dist/build/index.d.ts",
+      "default": "./dist/build/index.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest/index.d.ts",
+      "default": "./dist/manifest/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/main.d.ts",
+      "default": "./dist/cli/main.js"
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "node -e \"if(require('fs').existsSync('src'))require('child_process').execSync('tsc -p tsconfig.build.json',{stdio:'inherit'})\"",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "sync-sdk": "bun scripts/sync-sdk.ts",
@@ -33,13 +50,20 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "@types/node": "22",
     "typescript": "^5.9.0",
     "vitepress": "^1.6.4"
   },
   "bin": {
-    "dupin-fw": "./src/cli/main.ts"
+    "dupin-fw": "./dist/cli/main.js"
   },
   "workspaces": [
     "migrations/change-case"
-  ]
+  ],
+  "dependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
 }
