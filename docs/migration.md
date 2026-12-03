@@ -38,8 +38,8 @@ You do not have to do all of it. After step 2 the package already builds, and ev
 | `ctx.preferences.x` with manual defaults | `definePreferences({...})` and `prefs.x` (typed, defaulted, range-checked; auto-parsed in free-text `search`) |
 | `export async function items(ctx)` | `catalog: defineCatalog(({ cursor, reason, prefs, sdk }) => ItemsResult)` |
 | `export const events`, `export const filters` | `native: { events, filters }` |
-| A hand-written `main.ts` with named exports | Nothing: `dupin-fw build` generates the entry for `src/extension.ts` |
-| `"dupin": { "main": "main.ts" }` | `"source": "src/extension.ts"` and `"dupin": { "main": "dist/main.js" }` |
+| A hand-written `main.ts` with named exports | Nothing: `dupin-fw build` generates the entry for `src/index.ts` |
+| `"dupin": { "main": "main.ts" }` | `"source": "src/index.ts"` and `"dupin": { "main": "dist/main.js" }` |
 | `try { ... } catch { return toast }` for your own validation | Throw `FrameworkError`: search and views show an error row, actions show a toast |
 
 Plain Dupin row fields (`id`, `title`, `subtitle`, `accessories`, `keywords`, `time`, sections, details, ...) are unchanged: `row()` just returns the object after checking Dupin's limits (title 512 bytes on one line, subtitle 2,048, id 128, at most 8 actions).
@@ -57,14 +57,14 @@ If the original has no fixtures, write them first (see [Testing](testing.md#fixt
 
 ## Step 1: set up the package
 
-In the original, `package.json` points `dupin.main` at the source (`main.ts`, which Dupin can run as written). A framework package builds a bundle instead, so `dupin-fw build` bundles `src/extension.ts` into `dist/main.js`:
+In the original, `package.json` points `dupin.main` at the source (`main.ts`, which Dupin can run as written). A framework package builds a bundle instead, so `dupin-fw build` bundles `src/index.ts` into `dist/main.js`:
 
 ```diff
  {
    "name": "port",
    "version": "0.1.0",
 +  "type": "module",
-+  "source": "src/extension.ts",
++  "source": "src/index.ts",
 +  "dependencies": { "@dupin/framework": "file:../../dupin-extension-framework" },
    "dupin": {
      "title": "Ports",
@@ -76,7 +76,7 @@ In the original, `package.json` points `dupin.main` at the source (`main.ts`, wh
  }
 ```
 
-Everything else in the manifest is copied verbatim: the diff of the migrated `port`, `proc` and `window-management` manifests against the originals is exactly `main`, `source` and `type`. The framework does not generate capabilities; they stay declared by hand (see [Manifest and Build](manifest-and-build.md#capabilities)). Copy `tsconfig.json` and `dupin.d.ts` from a `dupin-fw create` scaffold, move your code to `src/extension.ts`, and run your package manager's install.
+Everything else in the manifest is copied verbatim: the diff of the migrated `port`, `proc` and `window-management` manifests against the originals is exactly `main`, `source` and `type`. The framework does not generate capabilities; they stay declared by hand (see [Manifest and Build](manifest-and-build.md#capabilities)). Copy `tsconfig.json` and `dupin.d.ts` from a `dupin-fw create` scaffold, move your code to `src/index.ts`, and run your package manager's install.
 
 If the original is a plain `search` extension, the whole port can be this small. The upstream `word-count-js` is:
 
@@ -91,7 +91,7 @@ export function search(query) {
 ```
 
 ```ts
-// After (src/extension.ts)
+// After (src/index.ts)
 import { defineExtension, row } from '@dupin/framework'
 
 export default defineExtension({
@@ -265,7 +265,7 @@ Replace ad-hoc `ctx.preferences` reads (such as `ctx.preferences.lang ?? 'ja'`) 
 
 ## Step 6: entry and `native`
 
-With the source named `src/extension.ts` and a default-exported `defineExtension(...)`, `dupin-fw build` generates the entry: `createAdapter` plus exactly the exports your definition provides. The hand-written `main.ts` files of the originals (5 to 7 lines each) disappear. Any other source name is bundled as your own entry, which must call `createAdapter(extension, { host })` and export `search`, `actions`, and so on itself (see [Manifest and Build](manifest-and-build.md#which-file-name-gets-a-generated-entry)).
+With the source named `src/index.ts` and a default-exported `defineExtension(...)`, `dupin-fw build` generates the entry: `createAdapter` plus exactly the exports your definition provides. The hand-written `main.ts` files of the originals (5 to 7 lines each) disappear. Any other source name is bundled as your own entry, which must call `createAdapter(extension, { host })` and export `search`, `actions`, and so on itself (see [Manifest and Build](manifest-and-build.md#which-file-name-gets-a-generated-entry)).
 
 ### Migrating incrementally with `native`
 
@@ -345,7 +345,7 @@ The migrated `port`, `proc`, `window-management`, and `notes` fixtures are byte-
 - **Schemas have no `null` and no objects.** A field that was `string | null` (`proc`'s `folder`) becomes an optional string that you omit when absent: `...(folder && { folder })`. Compound state must be flattened or serialized.
 - **Framework errors versus thrown errors.** A `FrameworkError` (bad payload, unknown command, a `UNSUPPORTED_API` from a missing host) is turned into an error row (search, views) or a toast (actions). Any other thrown error propagates, and Dupin shows "*Name* failed". If the original returned a friendly toast for an expected failure, keep returning it; do not turn it into a `throw`. The `proc` port keeps the original's thrown `Error` (`<profile> exited <code>`) for a failed `ps` listing.
 - **Consent is not an error to throw.** The original `window-management` catches `needs-consent` and returns nothing, so Dupin can show its own question. Keep that: `if (error instanceof sdk.DupinError && error.code === 'needs-consent') return`.
-- **No value imports from `'dupin'`.** `import { windows, DupinError } from 'dupin'` in `extension.ts` breaks the build (the runtime that loads `src/extension.ts` has no such package). Type imports are fine; services come through `sdk`.
+- **No value imports from `'dupin'`.** `import { windows, DupinError } from 'dupin'` in `extension.ts` breaks the build (the runtime that loads `src/index.ts` has no such package). Type imports are fine; services come through `sdk`.
 - **Module state does not persist.** Neither the original nor the port may keep a cache in a module variable across calls; each call runs in a fresh engine. Use `state`, `cursor`, or `storage`.
 - **`TextEncoder` does not exist in Dupin.** The framework counts UTF-8 bytes by hand, and your helpers must too (the `change-case` port carries its own `utf8Length`).
 - **`query` is trimmed.** If your original distinguished `' '` from `''`, use `rawQuery`.

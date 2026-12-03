@@ -4,7 +4,7 @@ This guide walks you through creating, testing, building, and running a Dupin ex
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org) 22.18 or newer (Node strips TypeScript types natively, which `dupin-fw check` and the build rely on to import `src/extension.ts`)
+- [Node.js](https://nodejs.org) 22.18 or newer (Node strips TypeScript types natively, which `dupin-fw check` and the build rely on to import `src/index.ts`)
 - A package manager: npm, pnpm, yarn, or [Bun](https://bun.sh). Install and run commands are shown for each; pick one and stay with it.
 - Dupin installed on macOS (Dupin runs extensions on macOS only; unit tests and builds work on any OS)
 
@@ -63,19 +63,19 @@ The generated project has the following structure:
 
 ```text
 my-extension/
-├── package.json            # package metadata, "dupin" manifest, scripts, "source": "src/extension.ts"
-├── src/extension.ts        # your extension definition
+├── package.json            # package metadata, "dupin" manifest, scripts, "source": "src/index.ts"
+├── src/index.ts        # your extension definition
 ├── tests/extension.test.ts # unit tests using createTestClient
 ├── tsconfig.json
 └── dupin.d.ts              # vendored Dupin SDK types (apiVersion 5)
 ```
 
-You do not need to write an entry file. `dupin-fw build` generates the module Dupin loads from `src/extension.ts`.
+You do not need to write an entry file. `dupin-fw build` generates the module Dupin loads from `src/index.ts`.
 
 ## 3. Read the extension
 
 ```ts
-// src/extension.ts
+// src/index.ts
 import { defineExtension, row } from '@dupin/framework'
 
 export default defineExtension({
@@ -95,7 +95,7 @@ export default defineExtension({
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
-import extension from '../src/extension.ts'
+import extension from '../src/index.ts'
 
 test('greets the query', async () => {
   const client = createTestClient(extension)

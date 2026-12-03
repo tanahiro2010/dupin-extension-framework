@@ -66,7 +66,7 @@ export default defineExtension({
 })
 ```
 
-Register views in `views: [...]` and forms in `forms: [...]` on `defineExtension`. In your entry module you must export the generated `views` and `actions` (the `dupin-fw build` entry for `src/extension.ts` does this for you); `validateManifest` reports a `missing-export` error otherwise.
+Register views in `views: [...]` and forms in `forms: [...]` on `defineExtension`. In your entry module you must export the generated `views` and `actions` (the `dupin-fw build` entry for `src/index.ts` does this for you); `validateManifest` reports a `missing-export` error otherwise.
 
 ## How pages work in Dupin
 

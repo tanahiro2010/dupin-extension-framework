@@ -9,7 +9,7 @@ A Dupin extension consists of a `package.json` containing a `dupin` **manifest**
   "name": "word-count",
   "version": "0.1.0",
   "type": "module",
-  "source": "src/extension.ts",
+  "source": "src/index.ts",
   "dupin": {
     "title": "Word Count",
     "keyword": "wc",
@@ -19,7 +19,7 @@ A Dupin extension consists of a `package.json` containing a `dupin` **manifest**
 ```
 
 ```ts
-// src/extension.ts
+// src/index.ts
 import { defineExtension, row } from '@dupin/framework'
 
 export default defineExtension({
@@ -28,7 +28,7 @@ export default defineExtension({
 })
 ```
 
-`npm run build` (`dupin-fw build`; use your package manager's `run`) bundles `src/extension.ts` into `dist/main.js`, and `dupin-fw check` builds and validates the manifest. Commit `dist/main.js`: Dupin installs extensions from Git without running a build step.
+`npm run build` (`dupin-fw build`; use your package manager's `run`) bundles `src/index.ts` into `dist/main.js`, and `dupin-fw check` builds and validates the manifest. Commit `dist/main.js`: Dupin installs extensions from Git without running a build step.
 
 ## Top-level `package.json` fields
 
@@ -39,7 +39,7 @@ Dupin reads three top-level keys outside `dupin`, and the framework reads `sourc
 | `name` | yes | Extension ID: 1–64 lowercase letters, digits, or hyphens (`^[a-z0-9-]{1,64}$`). Scoped names (`@scope/pkg`) are not allowed. |
 | `version` | yes | 1–32 characters with no whitespace. |
 | `keywords` | no | Include `"dupin-extension"` so `dupin ext search` can discover the repository. Added by `dupin-fw create`. |
-| `source` | no | TypeScript entry point bundled into `dupin.main` by `dupin-fw build`. Ignored by Dupin itself. Defaults to `src/extension.ts`. |
+| `source` | no | TypeScript entry point bundled into `dupin.main` by `dupin-fw build`. Ignored by Dupin itself. Defaults to `src/index.ts`. |
 | `dupin` | yes | The extension manifest (below). Other `package.json` keys (`scripts`, `dependencies`, etc.) are ignored by Dupin. |
 
 ## The `dupin` manifest
@@ -187,7 +187,7 @@ Consent is not simulated by `createTestClient`. To test `pending` or `deny` flow
 import { validateManifest } from '@dupin/framework/manifest'
 
 const diagnostics = validateManifest(pkg, {
-  extension,                      // default export of src/extension.ts
+  extension,                      // default export of src/index.ts
   exports: ['search', 'actions'], // named exports of the built bundle
   exists: (path) => existsSync(join(dir, path)),
 })
@@ -241,14 +241,14 @@ Checks run only when the corresponding option is provided (`extension` for defin
 
 `validateManifest` is a fast pre-check, not a replacement for Dupin's validator. It does not validate `icon`, `match`, `defaultSearch`, individual preference schemas, HTTP method names, non-`storage`/`http` capability shapes, `provides`, or `shaders`. Always run `dupin ext check <dir>` before releasing.
 
-`dupin-fw check` loads `src/extension.ts` (when the source filename is `extension.{ts,mts,js,mjs}`) and passes `extension`, `exports`, and `exists` to `validateManifest`, so from the CLI you get the structural checks, `main-missing`, `no-entry`, and the definition checks (`storage-undeclared`, `preferences-mismatch`, `empty-query`, `missing-export`). If the source file is not named `extension.*`, the definition is not loaded and those four do not run. You can also assert manifest consistency in unit tests:
+`dupin-fw check` loads `src/index.ts` (when the source is a definition rather than a hand-written entry) and passes `extension`, `exports`, and `exists` to `validateManifest`, so from the CLI you get the structural checks, `main-missing`, `no-entry`, and the definition checks (`storage-undeclared`, `preferences-mismatch`, `empty-query`, `missing-export`). If the source is a hand-written entry, the definition is not loaded and those four do not run. You can also assert manifest consistency in unit tests:
 
 ```ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateManifest } from '@dupin/framework/manifest'
 import pkg from '../package.json'
-import extension from '../src/extension.ts'
+import extension from '../src/index.ts'
 
 test('manifest matches the definition', () => {
   assert.deepEqual(validateManifest(pkg, { extension }).filter((d) => d.severity === 'error'), [])
@@ -295,7 +295,7 @@ Returns a Markdown string derived from the definition, with these sections (each
 4. `## Pages`: the names of views and forms.
 5. `## Preferences`: key, title, type, and default.
 
-`dupin-fw docs <dir>` prints it for `src/extension.ts`; pipe it into your README with `dupin-fw docs . > COMMANDS.md`.
+`dupin-fw docs <dir>` prints it for `src/index.ts`; pipe it into your README with `dupin-fw docs . > COMMANDS.md`.
 
 ## `buildExtension`
 
@@ -303,7 +303,7 @@ Returns a Markdown string derived from the definition, with these sections (each
 import { buildExtension } from '@dupin/framework/build'
 
 const result = await buildExtension({
-  extension: 'src/extension.ts',
+  extension: 'src/index.ts',
   outfile: 'dist/main.js',
   minify: true,
 })
@@ -343,7 +343,7 @@ When `extension` is passed, `buildExtension` writes a temporary `.dupin-entry-<p
 ```ts
 import * as host from 'dupin'
 import { createAdapter } from '@dupin/framework'
-import extension from '/abs/path/to/src/extension.ts'
+import extension from '/abs/path/to/src/index.ts'
 
 const adapter = createAdapter(extension, { host })
 
@@ -367,12 +367,12 @@ The export list is computed by importing your module (in Node or Bun) and callin
 
 ### Which file name gets a generated entry
 
-`dupin-fw build` and `check` inspect `source` in `package.json` (default `src/extension.ts`):
+`dupin-fw build` and `check` inspect `source` in `package.json` (default `src/index.ts`):
 
 | Source filename | Behavior |
 | --- | --- |
-| `extension.ts`, `extension.mts`, `extension.js`, `extension.mjs` (in any directory) | Treated as an extension module (`buildExtension({ extension })`); entry is generated. |
-| Anything else (`main.ts`, `index.ts`, etc.) | Treated as a custom entry (`buildExtension({ entry })`); must call `createAdapter(extension, { host })` and export Dupin's named exports itself. |
+| `extension.*` or `index.*` (`.ts`, `.mts`, `.js`, `.mjs`; in any directory) with a default-exported definition | Treated as an extension module (`buildExtension({ extension })`); entry is generated. |
+| Anything else (`main.ts`, or an `index.*` with no default export) | Treated as a custom entry (`buildExtension({ entry })`); must call `createAdapter(extension, { host })` and export Dupin's named exports itself. |
 
 A hand-written entry looks like this:
 
@@ -443,7 +443,7 @@ A thrown error, a never-settling promise, an exhausted limit, or an invalid answ
 
 Dupin's CLI includes `dupin ext build <dir>`, which bundles `source` with **Rolldown** (from the package's `node_modules/.bin/rolldown` or `PATH`; Dupin never downloads it) into `dupin.main`, using the same rules (one ES module, `dupin` external, Node built-ins fail). For `@dupin/framework` packages, use `dupin-fw build` (esbuild) instead:
 
-- `dupin-fw build` generates the adapter entry module with named exports; `dupin ext build` bundles `src/extension.ts` directly, leaving only a `default` export that Dupin cannot invoke.
+- `dupin-fw build` generates the adapter entry module with named exports; `dupin ext build` bundles `src/index.ts` directly, leaving only a `default` export that Dupin cannot invoke.
 - `dupin-fw build` does not require Rolldown. Running `dupin ext build` on a framework package without Rolldown fails with "Rolldown is neither in the package's node_modules nor on PATH, and `source` needs bundling".
 
 For the same reason (`dupin ext dev` bundles with Rolldown when `source` is set), use `dupin-fw dev` instead of `dupin ext dev` to watch and rebuild `dist/main.js`. All `dupin ext` commands that read the built bundle (`check`, `run`, `test`, `render`, `types`, `install`) work normally. See [CLI](cli.md#recommended-workflow).
@@ -459,7 +459,7 @@ For the same reason (`dupin ext dev` bundles with Rolldown when `source` is set)
 
 ## Gotchas
 
-- **Never import runtime values from `'dupin'` in `src/extension.ts`.** The generated entry, `buildExtension`, and your unit tests import `src/extension.ts` in Node (or Bun), which has no `'dupin'` package: the build fails with `Cannot find package 'dupin'`. Use `import type { ... } from 'dupin'` for types and access host services via `sdk` (`sdk.storage`, `sdk.exec`, `sdk.DupinError`, `sdk.items.invalidate()`). Only a hand-written entry file imports `* as host from 'dupin'`.
+- **Never import runtime values from `'dupin'` in `src/index.ts`.** The generated entry, `buildExtension`, and your unit tests import `src/index.ts` in Node (or Bun), which has no `'dupin'` package: the build fails with `Cannot find package 'dupin'`. Use `import type { ... } from 'dupin'` for types and access host services via `sdk` (`sdk.storage`, `sdk.exec`, `sdk.DupinError`, `sdk.items.invalidate()`). Only a hand-written entry file imports `* as host from 'dupin'`.
 - **Top-level code in `extension.ts` runs in both Node or Bun (at build time) and QuickJS (at runtime).** Avoid side effects and runtime-specific globals at module top level.
 - **`keyword` is measured in UTF-8 bytes, not characters.** Multi-byte characters count for 2–4 bytes each toward the 32-byte limit; a 12-letter Japanese keyword is 36 bytes and is rejected.
 - **A command extension needs `emptyQuery: true`** or its command list never shows.

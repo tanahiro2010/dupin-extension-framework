@@ -1,6 +1,6 @@
 # CLI
 
-`dupin-fw` is the command-line tool for `@dupin/framework`. It scaffolds projects, bundles `src/extension.ts` into the single ES module Dupin loads, validates `package.json`, watches for changes, refreshes SDK types, runs unit tests, and generates Markdown documentation. Dupin's own `dupin ext` CLI loads the built output to validate, test, and install it.
+`dupin-fw` is the command-line tool for `@dupin/framework`. It scaffolds projects, bundles `src/index.ts` into the single ES module Dupin loads, validates `package.json`, watches for changes, refreshes SDK types, runs unit tests, and generates Markdown documentation. Dupin's own `dupin ext` CLI loads the built output to validate, test, and install it.
 
 ```sh
 dupin-fw create my-ext --template basic   # scaffold a package
@@ -23,7 +23,7 @@ node dist/cli/main.js create ../my-extension --template basic
 
 Under Bun, `bun src/cli/main.ts create ...` still works.
 
-The library is compiled to `dist/` with `tsc`, and `package.json` declares `dist/cli/main.js` as the `dupin-fw` binary (`"bin": { "dupin-fw": "./dist/cli/main.js" }`) with a `#!/usr/bin/env node` shebang. The package requires Node 22.18 or newer (`"engines": { "node": ">=22.18" }`) because Node strips TypeScript types natively, which lets `dupin-fw check`, `dupin-fw docs`, and the build import your `src/extension.ts`; only erasable syntax is allowed. Throughout this page, `dupin-fw <command>` refers to `node <path-to-clone>/dist/cli/main.js <command>` until the package is published.
+The library is compiled to `dist/` with `tsc`, and `package.json` declares `dist/cli/main.js` as the `dupin-fw` binary (`"bin": { "dupin-fw": "./dist/cli/main.js" }`) with a `#!/usr/bin/env node` shebang. The package requires Node 22.18 or newer (`"engines": { "node": ">=22.18" }`) because Node strips TypeScript types natively, which lets `dupin-fw check`, `dupin-fw docs`, and the build import your `src/index.ts`; only erasable syntax is allowed. Throughout this page, `dupin-fw <command>` refers to `node <path-to-clone>/dist/cli/main.js <command>` until the package is published.
 
 When you scaffold a project from a Git clone of the framework (the clone has a `.git` folder), the generated `package.json` references the clone via `"@dupin/framework": "file:/abs/path/to/clone"`. Installing in the scaffolded project links the clone's `dupin-fw` bin into `node_modules/.bin`, enabling the `build` and `check` scripts. The clone's `dist/` must exist, which the clone's own install guarantees. Outside a clone the dependency would be `"latest"`. If you move or delete the clone, edit that path.
 
@@ -39,7 +39,7 @@ dupin-fw <command> [dir]
   dev    [dir]   rebuild on every change under src/
   types  [dir]   refresh dupin.d.ts
   test   [dir]   run the package's test script
-  docs   [dir]   print Markdown reference generated from src/extension.ts
+  docs   [dir]   print Markdown reference generated from src/index.ts
 ```
 
 - `[dir]` defaults to the current working directory (`.`).
@@ -52,10 +52,10 @@ dupin-fw <command> [dir]
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `source` | `src/extension.ts` | Entry file to bundle, relative to `<dir>`. |
+| `source` | `src/index.ts` | Entry file to bundle, relative to `<dir>`. |
 | `dupin.main` | `dist/main.js` | Output bundle path, relative to `<dir>`. |
 
-When `source` is named `extension.ts`, `extension.mts`, `extension.js`, or `extension.mjs` (in any folder), it must default-export a `defineExtension()` result and the CLI generates the adapter entry automatically. Any other filename is bundled as a custom entry. See [Manifest and Build](manifest-and-build.md#the-generated-entry).
+When `source` is named `index.*` or `extension.*` (`.ts`, `.mts`, `.js`, `.mjs`, in any folder) and default-exports a `defineExtension()` result, the CLI generates the adapter entry automatically (an `extension.*` file without that default export is an error). Any other file, or an `index.*` with no default export, is bundled as a custom entry. When `source` is omitted, `src/index.ts` is used, then `src/extension.ts`. See [Manifest and Build](manifest-and-build.md#the-generated-entry).
 
 The CLI always minifies output and does not emit sourcemaps (call `buildExtension` directly if you need sourcemaps or unminified output).
 
@@ -79,8 +79,8 @@ The extension ID is derived from the final path segment of `<dir>`: lowercased, 
 
 | File | Contents |
 | --- | --- |
-| `package.json` | `name`, `version: "0.1.0"`, `type: "module"`, `keywords: ["dupin-extension"]`, `source: "src/extension.ts"`, scripts `build` (`dupin-fw build`), `check` (`dupin-fw check`), `dev` (`dupin-fw dev`), `test` (`node --test "tests/**/*.test.ts"`), and `typecheck` (`tsc --noEmit`), `engines.node` of `>=22.18`, the framework dependency, `@types/node` (`^22`) and `typescript` (`^5.9`) as dev dependencies, and the `dupin` manifest: `title` (the ID), `keyword`, `main: "dist/main.js"`, plus the template's extra keys. |
-| `src/extension.ts` | Template extension with the extension name substituted. |
+| `package.json` | `name`, `version: "0.1.0"`, `type: "module"`, `keywords: ["dupin-extension"]`, `source: "src/index.ts"`, scripts `build` (`dupin-fw build`), `check` (`dupin-fw check`), `dev` (`dupin-fw dev`), `test` (`node --test "tests/**/*.test.ts"`), and `typecheck` (`tsc --noEmit`), `engines.node` of `>=22.18`, the framework dependency, `@types/node` (`^22`) and `typescript` (`^5.9`) as dev dependencies, and the `dupin` manifest: `title` (the ID), `keyword`, `main: "dist/main.js"`, plus the template's extra keys. |
+| `src/index.ts` | Template extension with the extension name substituted. |
 | `tests/extension.test.ts` | Starter unit test using `node:test`, `node:assert/strict`, and [`createTestClient`](testing.md). |
 | `tsconfig.json` | Strict TypeScript config: ES2023, bundler module resolution, `strict`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `noEmit`, `types: ["node"]`, including `src`, `tests`, and `dupin.d.ts`. |
 | `dupin.d.ts` | Copy of the framework's vendored Dupin SDK types (apiVersion 5). |
@@ -109,7 +109,7 @@ created ./my-ext from the "basic" template
 | `0` | Package created. |
 | `1` | No `<dir>` (usage printed to stderr), `<dir>/package.json` already exists, an unknown template name (`unknown template "nope"; choose one of: basic, memo, command`), or an unknown package manager (`unknown package manager "x"; choose one of: npm, pnpm, yarn, bun`). Nothing is written in the last three cases. |
 
-`create` only guards against an existing `package.json`; it overwrites `src/extension.ts`, `tests/extension.test.ts`, `tsconfig.json`, and `dupin.d.ts` if they exist. Run it in a fresh folder.
+`create` only guards against an existing `package.json`; it overwrites `src/index.ts`, `tests/extension.test.ts`, `tsconfig.json`, and `dupin.d.ts` if they exist. Run it in a fresh folder.
 
 After creating: `cd`, install with your package manager, run the `test` script (works without Dupin), then the `check` script. The printed next steps use the commands of the selected manager. Rename the `keyword` and `title` in `package.json` before you share the package.
 
@@ -128,7 +128,7 @@ error node-builtin: the bundle imports Node built-in "node:fs"
 
 On success, prints `built <path> (<n> bytes)` to stdout and exits `0`. On any build error, leaves any existing output file untouched and exits `1`. See [Rejected imports](manifest-and-build.md#rejected-imports) for diagnostic codes.
 
-An `extension.ts` with no default-exported `defineExtension()` result is reported as an `invalid-extension` diagnostic (`<path> must export a defineExtension() result as its default export`). A missing or invalid `package.json` still surfaces as an uncaught error with a stack trace. A value import from `'dupin'` in `src/extension.ts` (instead of `import type`) fails at this stage with `Cannot find package 'dupin'`; see the [gotchas](manifest-and-build.md#gotchas).
+An `extension.ts` with no default-exported `defineExtension()` result is reported as an `invalid-extension` diagnostic (`<path> must export a defineExtension() result as its default export`). A missing or invalid `package.json` still surfaces as an uncaught error with a stack trace. A value import from `'dupin'` in `src/index.ts` (instead of `import type`) fails at this stage with `Cannot find package 'dupin'`; see the [gotchas](manifest-and-build.md#gotchas).
 
 ## `check`
 
@@ -136,7 +136,7 @@ An `extension.ts` with no default-exported `defineExtension()` result is reporte
 dupin-fw check [dir]
 ```
 
-Runs `build` (writing `dupin.main`), then calls [`validateManifest`](manifest-and-build.md#validatemanifest) on `package.json` with the bundle's exports, a file-existence check for `main`, and the default-exported definition (when `source` is named `extension.{ts,mts,js,mjs}`). Build errors and manifest diagnostics print to stderr as `error <code>: <message> (<field>)` or `warn  <code>: ...` with an indented `hint:` line, followed by one summary line on stdout:
+Runs `build` (writing `dupin.main`), then calls [`validateManifest`](manifest-and-build.md#validatemanifest) on `package.json` with the bundle's exports, a file-existence check for `main`, and the default-exported definition (when the generated entry is used). Build errors and manifest diagnostics print to stderr as `error <code>: <message> (<field>)` or `warn  <code>: ...` with an indented `hint:` line, followed by one summary line on stdout:
 
 ```text
 ok: 9001 bytes, exports: actions, search, views
@@ -178,7 +178,7 @@ Runs `<pm> run test` in `<dir>` with inherited stdio and exits with that process
 dupin-fw docs [dir]
 ```
 
-Imports `<dir>/src/extension.ts` (ignoring `package.json`'s `source` field) and prints [`generateDocs`](manifest-and-build.md#generatedocs) output to stdout:
+Imports `<dir>/src/index.ts` (ignoring `package.json`'s `source` field) and prints [`generateDocs`](manifest-and-build.md#generatedocs) output to stdout:
 
 ```text
 # translator
@@ -258,10 +258,10 @@ Per-manager notes:
 
 Dupin ships its own CLI, `dupin ext`, for any extension regardless of how it was written. The two tools overlap only in building.
 
-Framework packages set `"source": "src/extension.ts"`. Whenever `source` is present, `dupin ext build` and `dupin ext dev` try to bundle it with Rolldown and do not generate the adapter entry:
+Framework packages set `"source": "src/index.ts"`. Whenever `source` is present, `dupin ext build` and `dupin ext dev` try to bundle it with Rolldown and do not generate the adapter entry:
 
 - Without Rolldown installed, both fail with `dupin: package.json: `source` Rolldown is neither in the package's node_modules nor on PATH, and `source` needs bundling` (`dupin ext dev` then prints "Waiting for the next change" and publishes nothing).
-- Even with Rolldown installed, bundling `src/extension.ts` directly produces only a `default` export with no `search` or `items` for Dupin to load.
+- Even with Rolldown installed, bundling `src/index.ts` directly produces only a `default` export with no `search` or `items` for Dupin to load.
 
 Always build with `dupin-fw build` / `dupin-fw dev`, and use the `dupin ext` commands that consume `dist/main.js` (`check`, `run`, `test`, `render`, `types`, `install`).
 
@@ -283,7 +283,7 @@ The fixture format and `dupin ext test` flow are described in [Testing](testing.
 ## Recommended workflow
 
 1. **Scaffold:** `dupin-fw create my-ext --template command && cd my-ext && npm install` (or your manager's install).
-2. **Develop with unit tests:** Edit `src/extension.ts` and `tests/extension.test.ts`, iterating with your `test` script (`npm test`, or leave `dupin-fw test` in a terminal). This loop needs neither a build nor Dupin and is the fastest.
+2. **Develop with unit tests:** Edit `src/index.ts` and `tests/extension.test.ts`, iterating with your `test` script (`npm test`, or leave `dupin-fw test` in a terminal). This loop needs neither a build nor Dupin and is the fastest.
 3. **Keep `package.json` in sync:** Declare capabilities in `package.json` (`manifestFromExtension` can generate the block) and add a `validateManifest(pkg, { extension })` test.
 4. **Build and check:** Run `dupin-fw check`, then `dupin ext check .`, which loads the bundle in Dupin's real extension host. Run `dupin-fw dev` in a background terminal to rebuild on save.
 5. **Add fixtures:** Hand-write the smallest fixture, `{ "fixture": 1, "steps": [{ "query": "hello" }] }`, in `fixtures/`, then populate the `expect` blocks with `dupin ext test . --update` and review the diff, because `--update` records whatever the extension produced. Add `replies` for http, exec, and storage, and a `consent` fixture for each capability.
@@ -311,8 +311,8 @@ See [Testing](testing.md#continuous-integration) for adding macOS `dupin ext` st
 
 - `create` requires `<dir>` before `--template`: `create --template memo ./x` fails with exit `1`.
 - `dupin-fw build` and `check` always minify and always overwrite `dupin.main`.
-- `dupin-fw check` skips definition-level checks (`storage-undeclared`, `preferences-mismatch`, `empty-query`, `missing-export`) if `source` is not named `extension.{ts,mts,js,mjs}`, and does not replace `dupin ext check`.
-- `dupin-fw docs` always reads `src/extension.ts`, ignoring `package.json`'s `source`.
+- `dupin-fw check` skips definition-level checks (`storage-undeclared`, `preferences-mismatch`, `empty-query`, `missing-export`) if `source` is a hand-written entry, and does not replace `dupin ext check`.
+- `dupin-fw docs` always reads `src/index.ts`, ignoring `package.json`'s `source`.
 - `dupin-fw dev` watches only `src/`.
 - `dupin-fw types` copies the framework's vendored SDK snapshot, which may differ from your installed Dupin; use `dupin ext types` when in doubt.
 - Do not commit a `file:` dependency pointing to your local framework clone in a published extension.

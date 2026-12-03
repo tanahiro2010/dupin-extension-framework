@@ -23,11 +23,11 @@ Your definitions
 ```
 
 - **Dupin runtime:** Loads the single ES module specified by `dupin.main` in `package.json` and calls its *named* exports (Dupin does not read a `default` export). Every call—a search, an action, a view render, or an `items` load—runs in a fresh JavaScript engine.
-- **Generated entry:** `dupin-fw build` (or `buildExtension({ extension })`) imports `src/extension.ts`, checks which exports `createAdapter` produces, and bundles an entry that exports only those names. Only `dupin` remains external. If you prefer to write the entry yourself, see the example below.
+- **Generated entry:** `dupin-fw build` (or `buildExtension({ extension })`) imports `src/index.ts`, checks which exports `createAdapter` produces, and bundles an entry that exports only those names. Only `dupin` remains external. If you prefer to write the entry yourself, see the example below.
 - **`createAdapter`:** The only piece that touches Dupin's types. It bridges your definition to Dupin's runtime signatures. It returns an `Adapter` object with optional `search`, `items`, `actions`, `views`, `events`, and `filters` properties.
 - **Your definitions:** Plain data and handler functions with no direct runtime import of `dupin`, which lets [`createTestClient`](testing.md) run them against an in-memory mock host.
 
-If you prefer to write the entry module manually instead of using `src/extension.ts` with `dupin-fw build`:
+If you prefer to write the entry module manually instead of using `src/index.ts` with `dupin-fw build`:
 
 ```ts
 // src/main.ts

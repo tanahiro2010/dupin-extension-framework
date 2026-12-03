@@ -6,7 +6,7 @@ The syntax is inspired by gunshi.
 `@dupin/framework` builds on top of the Dupin extension SDK (apiVersion 5) and compiles to the standard named exports (`search`, `items`, `actions`, `views`, `events`, `filters`) that Dupin loads. Nothing in Dupin Core changes, and you can access the raw SDK at any time through `sdk` and `native`.
 
 ```ts
-// src/extension.ts
+// src/index.ts
 import { defineExtension, row } from '@dupin/framework'
 
 export default defineExtension({
@@ -19,7 +19,7 @@ export default defineExtension({
 })
 ```
 
-Point `"source"` in `package.json` at `src/extension.ts`, and `dupin-fw build` generates the entry module that Dupin loads (`createAdapter` plus only the exports your extension provides). Automatic entry generation applies when the source file is named `extension.ts` (or `.mts`, `.js`, `.mjs`) and default-exports a `defineExtension()` result. Any other filename is bundled as a custom entry that must call `createAdapter(extension, { host })` with `import * as host from 'dupin'` and export `search`, `actions`, etc. directly.
+Point `"source"` in `package.json` at `src/index.ts`, and `dupin-fw build` generates the entry module that Dupin loads (`createAdapter` plus only the exports your extension provides). Automatic entry generation applies when the source file is named `index.*` or `extension.*` (`.ts`, `.mts`, `.js`, `.mjs`) and default-exports a `defineExtension()` result. Any other file, or an `index.*` without a default export, is bundled as a custom entry that must call `createAdapter(extension, { host })` with `import * as host from 'dupin'` and export `search`, `actions`, etc. directly.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ npm test            # run unit tests without Dupin
 npm run check       # bundle + validate package.json
 ```
 
-Available `dupin-fw` commands: `create`, `build`, `check`, `dev`, `types`, `test`, and `docs` (`docs` prints a Markdown reference generated from `src/extension.ts`). The build produces a single minified ES module (`dist/main.js`). Commit `dist/main.js` to your repository—Dupin installs extensions directly from Git without running a build step.
+Available `dupin-fw` commands: `create`, `build`, `check`, `dev`, `types`, `test`, and `docs` (`docs` prints a Markdown reference generated from `src/index.ts`). The build produces a single minified ES module (`dist/main.js`). Commit `dist/main.js` to your repository—Dupin installs extensions directly from Git without running a build step.
 
 ## What you get
 

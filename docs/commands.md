@@ -346,7 +346,7 @@ The general limits are in the [constraints table](concepts.md#dupin-runtime-cons
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
-import extension from '../src/extension.ts'
+import extension from '../src/index.ts'
 
 const http = {
   'https://api.mymemory.translated.net/get?q=Hello%20World&langpair=en|ja': {

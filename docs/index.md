@@ -28,7 +28,7 @@ features:
 ## Example
 
 ```ts
-// src/extension.ts
+// src/index.ts
 import { defineAction, defineExtension, row, toast } from '@dupin/framework'
 
 const copyCount = defineAction({
@@ -60,7 +60,7 @@ Writing to the clipboard from an action is a Dupin capability, so the package ne
 
 Without the declaration, the action fails with a `DupinError` and Dupin reports that the extension doesn't declare `clipboard:write`. See [Manifest and build](manifest-and-build#capabilities) for every capability.
 
-`dupin-fw build` bundles `src/extension.ts` into a single minified ES module (`dist/main.js`) with the exact named exports Dupin expects (`search`, `actions`, `views`, `items`). You can drop down to the raw Dupin SDK at any time via `sdk` and `native`.
+`dupin-fw build` bundles `src/index.ts` into a single minified ES module (`dist/main.js`) with the exact named exports Dupin expects (`search`, `actions`, `views`, `items`). You can drop down to the raw Dupin SDK at any time via `sdk` and `native`.
 
 ## Quick start
 

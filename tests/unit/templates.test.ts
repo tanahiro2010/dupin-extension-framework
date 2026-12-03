@@ -19,12 +19,12 @@ for (const template of templates) {
     const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
     expect(pkg.name).toBe(`my-${template}`)
     expect(validateManifest(pkg, { exists: () => true }).filter((d) => d.severity === 'error')).toEqual([])
-    for (const file of ['src/extension.ts', 'tests/extension.test.ts', 'tsconfig.json', 'dupin.d.ts']) {
+    for (const file of ['src/index.ts', 'tests/extension.test.ts', 'tsconfig.json', 'dupin.d.ts']) {
       expect(existsSync(join(dir, file))).toBe(true)
     }
     expect(existsSync(join(dir, 'src/main.ts'))).toBe(false)
-    expect(pkg.source).toBe('src/extension.ts')
-    expect(await readFile(join(dir, 'src/extension.ts'), 'utf8')).not.toContain('__NAME__')
+    expect(pkg.source).toBe('src/index.ts')
+    expect(await readFile(join(dir, 'src/index.ts'), 'utf8')).not.toContain('__NAME__')
   })
 }
 
@@ -57,4 +57,13 @@ test('create rejects an unknown package manager and honours --framework', async 
   expect(await main(['create', join(base, 'b'), '--framework', 'file:/x/y.tgz'])).toBe(0)
   const pkg = JSON.parse(await readFile(join(base, 'b/package.json'), 'utf8'))
   expect(pkg.dependencies['@dupin/framework']).toBe('file:/x/y.tgz')
+})
+
+test('an index.ts without a default export is a hand-written entry', async () => {
+  const dir = join(await mkdtemp(join(tmpdir(), 'dfw-idx-')), 'x')
+  expect(await main(['create', dir])).toBe(0)
+  const { writeFile } = await import('node:fs/promises')
+  await writeFile(join(dir, 'src/index.ts'), "export const search = () => [{ title: 'hand' }]\n")
+  expect(await main(['build', dir])).toBe(0)
+  expect(await readFile(join(dir, 'dist/main.js'), 'utf8')).toContain('hand')
 })

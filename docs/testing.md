@@ -15,7 +15,7 @@ This page documents all three, the mock host in detail, and how to run them in C
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
-import extension from '../src/extension.ts'
+import extension from '../src/index.ts'
 
 test('greets the query', async () => {
   const client = createTestClient(extension)
@@ -23,7 +23,7 @@ test('greets the query', async () => {
 })
 ```
 
-`createTestClient(extension, options?)` takes the default export of `src/extension.ts`, builds the same adapter as the bundle (`createAdapter`), and connects it to an in-memory mock host. The scaffolded tests use `node:test` and `node:assert/strict`, and the `test` script runs `node --test "tests/**/*.test.ts"`; `dupin-fw test` runs `<pm> run test` in the package folder (see [`test`](cli.md#test)). Tests written with `bun:test` keep working under `bun test`.
+`createTestClient(extension, options?)` takes the default export of `src/index.ts`, builds the same adapter as the bundle (`createAdapter`), and connects it to an in-memory mock host. The scaffolded tests use `node:test` and `node:assert/strict`, and the `test` script runs `node --test "tests/**/*.test.ts"`; `dupin-fw test` runs `<pm> run test` in the package folder (see [`test`](cli.md#test)). Tests written with `bun:test` keep working under `bun test`.
 
 The snippets on this page use `assert` for brevity. If you prefer `bun:test`'s `expect`, the equivalents are `expect(x).toBe(y)` -> `assert.equal(x, y)`, `toEqual` -> `assert.deepEqual`, `toMatchObject` -> `assert.partialDeepStrictEqual`, `toHaveLength(n)` -> `assert.equal(x.length, n)`, `toThrow()` -> `assert.throws`, and `.rejects.toThrow()` -> `assert.rejects`.
 
@@ -477,7 +477,7 @@ Copy this pattern for your own package: build, `dupin ext check`, `dupin ext tes
 - **Unlisted services reject** with `unavailable`. If a handler touches `sdk.clipboard`, `sdk.windows`, and friends, the test must stub them or avoid them.
 - **`http` keys are exact URLs.** A reordered query string or an unencoded space misses the reply.
 - **`exec` inputs must be strings.** Use `String(pid)`, not `pid`.
-- **Do not import values from `'dupin'`** in `src/extension.ts` (not even in tests): the runtime that loads `src/extension.ts` at test and build time (Node or Bun) has no such package. Use `sdk`.
+- **Do not import values from `'dupin'`** in `src/index.ts` (not even in tests): the runtime that loads `src/index.ts` at test and build time (Node or Bun) has no such package. Use `sdk`.
 - **Module state does not survive a call in Dupin**, but it does in your unit tests. A module-level cache that passes unit tests will not work in the real runtime; fixtures catch it.
 - **`client.action()` throws synchronously** for an invalid payload (see above).
 - **Dupin's runtime has no `TextEncoder`, timers, `console`, or `Intl`.** Node and Bun do, so tests cannot catch use of them; `dupin ext check` and `dupin ext test` will.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
-import extension from '../src/extension.ts'
+import extension from '../src/index.ts'
 
 test('runs a command, and helps while the input is unfinished', async () => {
   const client = createTestClient(extension)

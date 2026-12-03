@@ -17,7 +17,7 @@ const HELP = `dupin-fw <command> [dir]
   dev    [dir]   rebuild on every change under src/
   types  [dir]   refresh dupin.d.ts
   test   [dir]   run the package's "test" script with its package manager
-  docs   [dir]   print Markdown reference generated from src/extension.ts
+  docs   [dir]   print Markdown reference generated from the extension source
 `
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -44,7 +44,19 @@ function print(diagnostics: readonly Diagnostic[]): void {
   }
 }
 
-const isExtensionSource = (path: string) => /(^|[\\/])extension\.(ts|mts|js|mjs)$/.test(path)
+const isNamed = (base: string, path: string) => new RegExp(`(^|[\\\\/])${base}\\.(ts|mts|js|mjs)$`).test(path)
+
+/** `extension.*` is always a definition; `index.*` is one when it default-exports it, else a hand-written entry. */
+async function isExtensionSource(path: string): Promise<boolean> {
+  if (isNamed('extension', path)) return true
+  if (!isNamed('index', path)) return false
+  const mod = (await import(pathToFileURL(path).href)) as { default?: unknown }
+  return typeof mod.default === 'object' && mod.default !== null
+}
+
+/** `source` from package.json, else `src/index.ts`, else the older `src/extension.ts`. */
+const sourceOf = (dir: string, pkg: Pkg) =>
+  join(dir, pkg.source ?? ['src/index.ts', 'src/extension.ts'].find((f) => existsSync(join(dir, f))) ?? 'src/index.ts')
 
 type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun'
 const managers: readonly PackageManager[] = ['npm', 'pnpm', 'yarn', 'bun']
@@ -62,9 +74,9 @@ function detectPackageManager(dir?: string): PackageManager {
 
 async function build(dir: string, minify = true) {
   const pkg = await readPackage(dir)
-  const source = join(dir, pkg.source ?? 'src/extension.ts')
+  const source = sourceOf(dir, pkg)
   const outfile = join(dir, pkg.dupin?.main ?? 'dist/main.js')
-  const isExtension = isExtensionSource(source)
+  const isExtension = await isExtensionSource(source)
   const result = await buildExtension({ ...(isExtension ? { extension: source } : { entry: source }), outfile, minify })
   return { pkg, result }
 }
@@ -99,7 +111,7 @@ async function create(dir: string, templateName = 'basic', pm = detectPackageMan
   }
   await mkdir(join(dir, 'src'), { recursive: true })
   await mkdir(join(dir, 'tests'), { recursive: true })
-  for (const file of ['src/extension.ts', 'tests/extension.test.ts']) {
+  for (const file of ['src/index.ts', 'tests/extension.test.ts']) {
     const text = (await readFile(join(templatesDir, templateName, file), 'utf8')).replaceAll('__NAME__', name)
     await writeFile(join(dir, file), text)
   }
@@ -108,7 +120,7 @@ async function create(dir: string, templateName = 'basic', pm = detectPackageMan
     version: '0.1.0',
     type: 'module',
     keywords: ['dupin-extension'],
-    source: 'src/extension.ts',
+    source: 'src/index.ts',
     engines: { node: '>=22.18' },
     scripts: { build: 'dupin-fw build', check: 'dupin-fw check', dev: 'dupin-fw dev', test: 'node --test "tests/**/*.test.ts"', typecheck: 'tsc --noEmit' },
     dependencies: { '@dupin/framework': frameworkSpec },
@@ -131,8 +143,8 @@ async function check(dir: string): Promise<number> {
   const { pkg, result } = await build(dir)
   print(result.diagnostics)
   if (!result.ok) return 1
-  const source = join(dir, pkg.source ?? 'src/extension.ts')
-  const extension = isExtensionSource(source)
+  const source = sourceOf(dir, pkg)
+  const extension = (await isExtensionSource(source))
     ? ((await import(pathToFileURL(source).href)) as { default?: Parameters<typeof generateDocs>[0] }).default
     : undefined
   const diagnostics = validateManifest(pkg, {
@@ -193,7 +205,7 @@ export async function main(argv: string[]): Promise<number> {
       console.log('updated dupin.d.ts')
       return 0
     case 'docs': {
-      const mod = (await import(pathToFileURL(join(dir, 'src/extension.ts')).href)) as { default: Parameters<typeof generateDocs>[0] }
+      const mod = (await import(pathToFileURL(sourceOf(dir, await readPackage(dir))).href)) as { default: Parameters<typeof generateDocs>[0] }
       console.log(generateDocs(mod.default))
       return 0
     }

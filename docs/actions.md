@@ -264,7 +264,7 @@ A row can have at most 8 actions, including the implicit actions Dupin adds for 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTestClient } from '@dupin/framework/testing'
-import extension, { save } from '../src/extension.ts'
+import extension, { save } from '../src/index.ts'
 
 test('save validates and runs', async () => {
   const client = createTestClient(extension)

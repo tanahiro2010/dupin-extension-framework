@@ -24,7 +24,7 @@ function createAdapter(extension: ExtensionDefinition, options?: AdapterOptions)
 // Adapter: { search?, items?, actions?, views?, events?, filters? }
 ```
 
-Converts an extension definition into Dupin's named exports. Pass `import * as host from 'dupin'` as `options.host` to enable `sdk` in handlers; omitting `host` causes any property access on `sdk` to throw `UNSUPPORTED_API`. Throws `DUPLICATE_ACTION` on duplicate action or view names. `dupin-fw build` calls this automatically for `src/extension.ts`. See [Manifest and Build](manifest-and-build.md).
+Converts an extension definition into Dupin's named exports. Pass `import * as host from 'dupin'` as `options.host` to enable `sdk` in handlers; omitting `host` causes any property access on `sdk` to throw `UNSUPPORTED_API`. Throws `DUPLICATE_ACTION` on duplicate action or view names. `dupin-fw build` calls this automatically for `src/index.ts`. See [Manifest and Build](manifest-and-build.md).
 
 ### `search` handler
 
